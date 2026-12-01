@@ -180,6 +180,14 @@ class DockerHarness:
                 daemon-reload) log DAEMON_RELOAD ;;
                 esac
               elif [ "${1:-}" = is-enabled ]; then unit="${@: -1}"; cat "$STATE/$unit.enabled" 2>/dev/null || echo disabled
+              elif [ "${1:-}" = enable ]; then
+                log "ENABLE_SYSTEM $*"
+                [ "$VERIFICATION_FAILURE" != service ] || exit 1
+                for unit in "${@: -3}" "${@: -2}" "${@: -1}"; do
+                  echo enabled > "$STATE/$unit.enabled"
+                  echo active > "$STATE/$unit.active"
+                done
+                socket "$ROOT/var/run/docker.sock"
               elif [ "${1:-}" = is-active ]; then
                 case "${*: -1}" in
                 systemd-logind.service) [ "$LOGIND" = 1 ] ;;
@@ -192,6 +200,8 @@ class DockerHarness:
               fi ;;
             iptables) echo "iptables v1.8.11 ($IPTABLES_BACKEND)" ;;
             modprobe) log "MODPROBE $*"; [ "$MODULE_FAILURE" = 0 ] ;;
+            usermod) log "USERMOD $*" ;;
+            apt-get) log "APT_INSTALL $*"; [ -z "$PACKAGE_FAILURE" ] ;;
             dockerd-rootless-setuptool.sh)
   log "SETUP DOCKER_HOST=${DOCKER_HOST-unset} DOCKER_CONTEXT=${DOCKER_CONTEXT-unset} XDG_CONFIG_HOME=${XDG_CONFIG_HOME-unset} DOCKER_CONFIG=${DOCKER_CONFIG-unset}"
   mkdir -p "$HOME/.config/systemd/user" "$HOME/.docker/contexts/meta/12b961af5feb3e9d39f93b2cefb9a1a944f18d02cca0cac2f04f5a982240605f"
@@ -207,7 +217,12 @@ class DockerHarness:
     ;;
   *"context inspect rootless"*) [ "$VERIFICATION_FAILURE" = endpoint ] && echo unix:///wrong/docker.sock || echo "unix://$ROOT/run/user/1000/docker.sock" ;;
   *"context show"*) echo rootless ;;
-  *"SecurityOptions"*) [ "$VERIFICATION_FAILURE" = security ] && echo '[]' || echo '["rootless"]' ;;
+  *"SecurityOptions"*)
+    if [ "$ENV_NAME" = debian ]; then
+      [ "$VERIFICATION_FAILURE" = security ] && echo '["rootless"]' || echo '["name=seccomp"]'
+    else
+      [ "$VERIFICATION_FAILURE" = security ] && echo '[]' || echo '["rootless"]'
+    fi ;;
   *"CgroupVersion"*) [ "$VERIFICATION_FAILURE" = cgroup ] && echo 1 || echo 2 ;;
   *"{{.Driver}}"*) [ "$VERIFICATION_FAILURE" = driver ] && echo vfs || echo "$STORAGE_DRIVER" ;;
   *"compose version"*) [ "$VERIFICATION_FAILURE" != compose ] ;;
@@ -233,6 +248,8 @@ class DockerHarness:
             "systemctl",
             "iptables",
             "modprobe",
+            "usermod",
+            "apt-get",
             "docker",
             "dockerd-rootless-setuptool.sh",
             "newuidmap",
@@ -301,6 +318,7 @@ class DockerHarness:
             "VERIFICATION_FAILURE": verification_failure,
             "STORAGE_DRIVER": storage_driver,
             "MISSING_TOOL": missing_tool,
+            "ENV_NAME": env_name,
         }
         if incoming_env:
             env.update(incoming_env)
@@ -314,7 +332,7 @@ def docker_harness() -> Iterator[DockerHarness]:
 
 
 def _barrier(events: list[str]) -> None:
-    assert not any(event.startswith(("MASK", "REMOVE", "DOWNLOAD_SCRIPT", "ADD_REPO", "UPDATE_INDEX", "INSTALLS")) for event in events)
+    assert not any(event.startswith(("MASK", "REMOVE", "DOWNLOAD_SCRIPT", "ADD_REPO", "UPDATE_INDEX", "INSTALLS", "APT_INSTALL")) for event in events)
     assert "SUDO loginctl enable-linger alice" not in events
 
 
@@ -331,114 +349,41 @@ def test_docker_setup_is_bash_syntax_clean(tmp_path: Path, env_name: str) -> Non
         {"arch": "i386"},
         {"os_release": "ID=ubuntu\nVERSION_ID=13\nVERSION_CODENAME=trixie\n"},
         {"systemd": False},
-        {"logind": False},
-        {"cgroup": False},
-        {"account": "name"},
         {"account": "zero"},
-        {"account": "missing"},
-        {"account": "mismatch"},
-        {"marker_state": "unit"},
-        {"marker_state": "context"},
-        {"subuid": "bad\n"},
-        {"subuid": ""},
-        {"subuid": "alice:100000:65536\nalice:200000:65536\n"},
-        {"subuid": "alice:1:65536\n"},
     ],
 )
-def test_preflight_barriers_execute_before_package_transition(docker_harness: DockerHarness, kwargs: dict[str, Any]) -> None:
+def test_debian_preflight_stops_before_package_changes(docker_harness: DockerHarness, kwargs: dict[str, Any]) -> None:
     result = docker_harness.run(**kwargs)
     assert result.returncode != 0
+    _barrier(docker_harness.events())
+
+
+def test_debian_installs_and_enables_rootful_docker(docker_harness: DockerHarness) -> None:
+    result = docker_harness.run()
+    assert result.returncode == 0, result.stderr
     events = docker_harness.events()
-    _barrier(events)
-    assert not any(event.startswith("SETUP") for event in events)
-    if kwargs.get("marker_state") in {"unit", "context"}:
-        assert not any(event.startswith(("SUDO", "LOGINCTL", "ENABLE_USER")) for event in events)
+    repo = events.index("ADD_REPO")
+    install = events.index("APT_INSTALL install -y --no-install-recommends docker-ce docker-ce-cli containerd.io docker-buildx-plugin docker-compose-plugin")
+    enable = next(i for i, event in enumerate(events) if event.startswith("ENABLE_SYSTEM"))
+    group = events.index("USERMOD -aG docker alice")
+    assert repo < install < enable < group
+    assert not any(event.startswith(("MASK", "SETUP", "ENABLE_USER")) for event in events)
+    assert (docker_harness.root / "var/run/docker.sock").is_socket()
+    assert (docker_harness.root / "state/docker.service.active").read_text().strip() == "active"
+    assert (docker_harness.root / "state/containerd.service.active").read_text().strip() == "active"
+    assert docker_harness.run(reset=False).returncode == 0
 
 
-@pytest.mark.parametrize(
-    "subids, diagnosis", [("1000:100000:65536\n", ""), ("alice:100000:1\n", "shorter"), ("alice:4294967295:2\n", "overflowing"), ("alice:100000:65536\nbob:100100:65536\n", "overlaps")]
-)
-def test_subordinate_id_fixture_records_are_executable(docker_harness: DockerHarness, subids: str, diagnosis: str) -> None:
-    result = docker_harness.run(subuid=subids, subgid=subids)
-    if diagnosis:
-        assert result.returncode != 0
-        assert diagnosis in result.stderr
-        assert "uid " + str(docker_harness.root / "etc/subuid") in result.stderr
-        _barrier(docker_harness.events())
-    else:
-        assert result.returncode == 0, result.stderr
+@pytest.mark.parametrize("failure", ["service", "security", "compose", "buildx"])
+def test_debian_service_and_cli_failures_propagate(docker_harness: DockerHarness, failure: str) -> None:
+    result = docker_harness.run(verification_failure=failure)
+    assert result.returncode != 0
 
 
-def test_package_safety_root_socket_and_idempotency(docker_harness: DockerHarness) -> None:
+def test_debian_package_failure_stops_before_service_enable(docker_harness: DockerHarness) -> None:
     result = docker_harness.run(package_failure="docker-ce")
     assert result.returncode != 0
-    events = docker_harness.events()
-    mask_index = next(i for i, event in enumerate(events) if event.startswith("MASK"))
-    repo_index = next(i for i, event in enumerate(events) if event == "ADD_REPO")
-    remove_index = next(i for i, event in enumerate(events) if event.startswith("REMOVE "))
-    update_index = next(i for i, event in enumerate(events) if event == "UPDATE_INDEX")
-    assert mask_index < repo_index < remove_index < update_index
-    assert sum(event.startswith("MASK") for event in events) == 1
-    for unit in ("docker.service", "docker.socket"):
-        assert (docker_harness.root / f"state/{unit}.enabled").read_text().strip() == "masked"
-        assert (docker_harness.root / f"state/{unit}.active").read_text().strip() == "inactive"
-    for socket in ("stale", "live"):
-        result = docker_harness.run(root_socket=socket)
-        assert result.returncode != 0
-        assert (docker_harness.root / "var/run/docker.sock").exists()
-        assert "unlink" not in "\n".join(docker_harness.events())
-
-    first = docker_harness.run()
-    assert first.returncode == 0, first.stderr
-    assert sum(event.startswith("SETUP") for event in docker_harness.events()) == 1
-    second = docker_harness.run(reset=False)
-    assert second.returncode == 0, second.stderr
-    assert sum(event.startswith("SETUP") for event in docker_harness.events()) == 1
-
-    result = docker_harness.run(marker_state="both")
-    assert result.returncode == 0, result.stderr
-    assert not any(event.startswith("SETUP") for event in docker_harness.events())
-
-
-@pytest.mark.parametrize(("backend", "module"), [("nf_tables", "nf_tables"), ("legacy", "ip_tables")])
-def test_iptables_module_is_loaded_before_rootless_setup(docker_harness: DockerHarness, backend: str, module: str) -> None:
-    result = docker_harness.run(iptables_backend=backend)
-    assert result.returncode == 0, result.stderr
-    events = docker_harness.events()
-    install_index = next(i for i, event in enumerate(events) if event.startswith("INSTALLS docker-ce"))
-    module_index = events.index(f"MODPROBE {module}")
-    setup_index = next(i for i, event in enumerate(events) if event.startswith("SETUP"))
-    assert install_index < module_index < setup_index
-
-
-def test_iptables_module_failure_stops_before_rootless_setup(docker_harness: DockerHarness) -> None:
-    result = docker_harness.run(module_failure=True)
-    assert result.returncode != 0
-    assert "failed to load the nf_tables kernel module" in result.stderr
-    assert not any(event.startswith("SETUP") for event in docker_harness.events())
-
-
-def test_runtime_readiness_and_environment_resistance(docker_harness: DockerHarness) -> None:
-    result = docker_harness.run(
-        ready_after=3, incoming_env={"XDG_RUNTIME_DIR": str(docker_harness.root / "run/user/1000"), "DOCKER_HOST": "bad", "DOCKER_CONTEXT": "bad", "XDG_CONFIG_HOME": "/bad", "DOCKER_CONFIG": "/bad"}
-    )
-    assert result.returncode == 0, result.stderr
-    assert docker_harness.events().count("WAIT") >= 3
-    calls = "\n".join(event for event in docker_harness.events() if event.startswith(("SETUP", "DOCKER")))
-    assert "DOCKER_HOST=unset" in calls and "DOCKER_CONTEXT=unset" in calls
-    assert f"XDG_CONFIG_HOME={docker_harness.root}/home/.config" in calls
-    assert f"DOCKER_CONFIG={docker_harness.root}/home/.docker" in calls
-    result = docker_harness.run(incoming_env={"XDG_RUNTIME_DIR": "/wrong"})
-    assert result.returncode != 0
-    assert docker_harness.run(runtime_owner="1001").returncode != 0
-    assert docker_harness.run(runtime_mode="755").returncode != 0
-
-
-def test_user_manager_timeout_is_diagnostic(docker_harness: DockerHarness) -> None:
-    result = docker_harness.run(ready_after=31)
-    assert result.returncode != 0
-    assert "loginctl-diagnostic" in result.stderr
-    assert "user-unit-diagnostic" in result.stderr
+    assert not any(event.startswith(("ENABLE_SYSTEM", "USERMOD")) for event in docker_harness.events())
 
 
 @pytest.mark.parametrize(

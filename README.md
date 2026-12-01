@@ -262,50 +262,25 @@ The CachyOS workstation contains the shared CLI/language/Pi/Steps toolchain plus
 
 Dotgen intentionally refuses to delete or guess through ambiguous state. Manual remediation is required for conflicting or partial Docker markers, rootful units/sockets or storage, invalid subordinate-ID allocations, unsafe/symlinked managed paths, foreign-owned bridge sockets, malformed SSH includes, and failed user-manager or graphical-session prerequisites. It does not delete `/var/lib/docker`, `/var/lib/containerd`, `~/.local/share/docker`, Podman state, unrelated SSH configuration, or application caches. Preserve and inspect state before changing it, then rerun the same reviewed bundle twice. The reusable verification checklist is in [`docs/cachyos/live-validation.md`](docs/cachyos/live-validation.md).
 
-## Rootless Docker on full Debian
+## Docker Engine on full Debian
 
-Rootless Docker is enabled only by the full `debian` environment, not `debian-docker` or macOS. It requires exact Debian 13 Trixie, the official Docker stable repository, unpinned CE, CLI, containerd, buildx, Compose, and rootless packages, cgroup v2, systemd, logind, and a regular deployment user with sudo used only for host administration. Setup loads the kernel module required by the active iptables backend (`nf_tables` by default or `ip_tables` for legacy iptables) before rootless configuration.
+The full `debian` environment installs standard Docker Engine on Debian 13 Trixie. It uses Docker's official repository and installs `docker-ce`, the CLI, `containerd.io`, Buildx, and Compose. The installer enables the system `containerd.service`, `docker.socket`, and `docker.service`, then adds the deployment account to the `docker` group. Start a new login session after installation so group membership takes effect.
 
-Before deployment, an administrator must inspect the account and every allocated subordinate-ID interval:
+Docker socket access grants root-equivalent control of this host. Run agents requiring Docker inside a host or VM whose trust boundary permits that access. The installer does not remove Docker images, containers, or volumes.
+The default `pi-sandbox` wrapper still hides the Docker socket; use an explicitly unsandboxed session for tools that need Docker.
 
-```bash
-id <user>
-cat /etc/subuid
-cat /etc/subgid
-getsubids <user>
-```
-
-Choose non-overlapping contiguous UID and GID intervals of at least 65536 IDs, then allocate them explicitly as administrator actions:
+Verify from a fresh login session:
 
 ```bash
-usermod --add-subuids START-END <user>
-usermod --add-subgids START-END <user>
-```
-
-Setup validates these ranges but never allocates production ranges. It permanently masks the rootful Docker unit and socket before CE installation, does not grant the `docker` group, and removes conflict packages with `apt remove` semantics only: no purge or data deletion. It does not migrate `/var/lib/docker`, `/var/lib/containerd`, or Podman storage into `~/.local/share/docker`. It enables linger and the user `docker.service`, persists the `rootless` context at `/run/user/<uid>/docker.sock`, and does not set a global `DOCKER_HOST`. Pi sandbox runtime isolation intentionally excludes the Docker socket.
-
-Run user-side checks as the deployment account, without sudo:
-
-```bash
-systemctl is-enabled docker.service
-systemctl is-active docker.service
-systemctl is-enabled docker.socket
-systemctl is-active docker.socket
-systemctl --user is-enabled docker.service
-systemctl --user is-active docker.service
+systemctl is-active containerd.service docker.socket docker.service
 docker context show
-docker context inspect rootless
 docker info
+docker compose version
+docker buildx version
 docker run --rm hello-world
 ```
 
-Manual remediation is required before rerunning when setup reports state conflicts:
-
-- Reconcile or remove same-ID `/etc/apt/sources.list.d/docker.list` and `/etc/apt/keyrings/docker.gpg`.
-- Stop rootful Docker and have an administrator remove a live or stale `/var/run/docker.sock`.
-- Manually repair or remove exactly one of the user unit or rootless context.
-
-Setup does not delete these administrator-owned or partial states.
+The context should be `default`; `docker info` should connect to `/var/run/docker.sock` and should not report rootless mode. The `debian-docker` environment remains a minimal container image and does not install an engine.
 
 ## Pi system
 
