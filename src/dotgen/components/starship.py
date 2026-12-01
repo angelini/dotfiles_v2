@@ -21,8 +21,13 @@ _DISABLED_MODULES: tuple[str, ...] = ("gcloud", "aws", "docker_context", "dotnet
 
 _TOML = tomli_w.dumps(
     {
-        "format": "$directory$git_branch$git_status$kubernetes$line_break$character",
+        "format": "$hostname$directory$git_branch$git_status$kubernetes$line_break$character",
         "add_newline": True,
+        "hostname": {
+            "ssh_only": True,
+            "format": "[$hostname]($style) ",
+            "style": "bold blue",
+        },
         "kubernetes": {
             "disabled": False,
             "format": "[$symbol$context( \\($namespace\\))]($style) ",

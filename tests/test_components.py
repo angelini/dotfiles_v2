@@ -742,7 +742,11 @@ def test_starship_emits_config_and_init() -> None:
     assert "starship init bash" in frag.bashrc
     assert 'install_config "$DIR/config/starship/starship.toml" "${XDG_CONFIG_HOME:-$HOME/.config}/starship.toml"' in frag.setup
     cfg = next(c for c in frag.configs if c.dest == "starship/starship.toml").content
-    assert 'format = "$directory$git_branch$git_status$kubernetes$line_break$character"' in cfg
+    assert 'format = "$hostname$directory$git_branch$git_status$kubernetes$line_break$character"' in cfg
+    assert "[hostname]" in cfg
+    assert "ssh_only = true" in cfg
+    assert 'format = "[$hostname]($style) "' in cfg
+    assert 'style = "bold blue"' in cfg
     assert "add_newline = true" in cfg
     assert "[kubernetes]" in cfg
     assert "context_pattern" in cfg
