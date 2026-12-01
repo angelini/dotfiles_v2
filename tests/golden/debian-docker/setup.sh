@@ -490,7 +490,7 @@ if (
   install_packages ca-certificates curl gnupg
   add_repo apt adoptium "deb [signed-by=/etc/apt/keyrings/adoptium.gpg] https://packages.adoptium.net/artifactory/deb trixie main" "https://packages.adoptium.net/artifactory/api/gpg/key/public"
   update_pkg_index
-  install_package temurin-17-jdk
+  install_package temurin-25-jdk
 ); then
   component_end "java" 0
 else

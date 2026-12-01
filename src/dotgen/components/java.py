@@ -8,19 +8,19 @@ _JAVA_SETUP_DEBIAN = """\
 install_packages ca-certificates curl gnupg
 add_repo apt adoptium "deb [signed-by=/etc/apt/keyrings/adoptium.gpg] https://packages.adoptium.net/artifactory/deb trixie main" "https://packages.adoptium.net/artifactory/api/gpg/key/public"
 update_pkg_index
-install_package temurin-17-jdk
+install_package temurin-25-jdk
 """
 
 _SETUP_BY_OS: dict[OS, str] = {
-    OS.MACOS: "install_package openjdk@17\n",
-    OS.CACHYOS: "install_package jdk17-openjdk\n",
+    OS.MACOS: "install_package openjdk@25\n",
+    OS.CACHYOS: "install_package jdk25-openjdk\n",
     OS.DEBIAN: _JAVA_SETUP_DEBIAN,
 }
 
 _JAVA_HOME = {
-    OS.MACOS: "$(brew --prefix openjdk@17)/libexec/openjdk.jdk/Contents/Home",
-    OS.CACHYOS: "/usr/lib/jvm/java-17-openjdk",
-    OS.DEBIAN: "/usr/lib/jvm/temurin-17-jdk-$(dpkg --print-architecture)",
+    OS.MACOS: "$(brew --prefix openjdk@25)/libexec/openjdk.jdk/Contents/Home",
+    OS.CACHYOS: "/usr/lib/jvm/java-25-openjdk",
+    OS.DEBIAN: "/usr/lib/jvm/temurin-25-jdk-$(dpkg --print-architecture)",
 }
 
 

@@ -128,7 +128,7 @@ if bin_exists fnm; then
 fi
 
 # --- java ---
-JAVA_HOME="/usr/lib/jvm/temurin-17-jdk-$(dpkg --print-architecture)"
+JAVA_HOME="/usr/lib/jvm/temurin-25-jdk-$(dpkg --print-architecture)"
 export JAVA_HOME
 export PATH="$JAVA_HOME/bin:$PATH"
 

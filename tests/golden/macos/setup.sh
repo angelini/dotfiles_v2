@@ -754,7 +754,7 @@ fi
 component_begin "java"
 if (
   set -e
-  install_package openjdk@17
+  install_package openjdk@25
 ); then
   component_end "java" 0
 else

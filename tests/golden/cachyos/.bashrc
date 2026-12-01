@@ -159,7 +159,7 @@ if bin_exists aws_completer; then
 fi
 
 # --- java ---
-JAVA_HOME="/usr/lib/jvm/java-17-openjdk"
+JAVA_HOME="/usr/lib/jvm/java-25-openjdk"
 export JAVA_HOME
 export PATH="$JAVA_HOME/bin:$PATH"
 

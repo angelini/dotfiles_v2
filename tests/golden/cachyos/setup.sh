@@ -955,7 +955,7 @@ fi
 component_begin "java"
 if (
   set -e
-  install_package jdk17-openjdk
+  install_package jdk25-openjdk
 ); then
   component_end "java" 0
 else

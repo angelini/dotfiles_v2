@@ -185,7 +185,7 @@ if bin_exists aws_completer; then
 fi
 
 # --- java ---
-JAVA_HOME="$(brew --prefix openjdk@17)/libexec/openjdk.jdk/Contents/Home"
+JAVA_HOME="$(brew --prefix openjdk@25)/libexec/openjdk.jdk/Contents/Home"
 export JAVA_HOME
 export PATH="$JAVA_HOME/bin:$PATH"
 

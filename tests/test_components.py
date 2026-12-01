@@ -779,16 +779,16 @@ update_pkg_index() {{ :; }}
     if env.os is OS.MACOS:
         assert "package stripe-cli\n" in result.stdout
         assert "package xcbeautify\n" in result.stdout
-        assert "package openjdk@17\n" in result.stdout
+        assert "package openjdk@25\n" in result.stdout
     else:
         stripe_arch = "x86_64" if arch == "x86_64" else "arm64"
         assert f"archive stripe https://github.com/stripe/stripe-cli/releases/download/v1.55.6/stripe_1.55.6_linux_{stripe_arch}.tar.gz " in result.stdout
         assert "xcbeautify" not in result.stdout
         if env.os is OS.DEBIAN:
             assert "https://packages.adoptium.net/artifactory/deb trixie main" in result.stdout
-            assert "package temurin-17-jdk\n" in result.stdout
+            assert "package temurin-25-jdk\n" in result.stdout
         else:
-            assert "package jdk17-openjdk\n" in result.stdout
+            assert "package jdk25-openjdk\n" in result.stdout
     if env.role is EnvironmentRole.CONTAINER:
         assert "crane" not in result.stdout
     elif env.os is OS.DEBIAN:
@@ -801,15 +801,15 @@ update_pkg_index() {{ :; }}
 @pytest.mark.parametrize(
     ("env_name", "java_home"),
     [
-        ("macos", "/opt/testbrew/opt/openjdk@17/libexec/openjdk.jdk/Contents/Home"),
-        ("cachyos", "/usr/lib/jvm/java-17-openjdk"),
-        ("debian", "/usr/lib/jvm/temurin-17-jdk-amd64"),
-        ("debian-docker", "/usr/lib/jvm/temurin-17-jdk-amd64"),
+        ("macos", "/opt/testbrew/opt/openjdk@25/libexec/openjdk.jdk/Contents/Home"),
+        ("cachyos", "/usr/lib/jvm/java-25-openjdk"),
+        ("debian", "/usr/lib/jvm/temurin-25-jdk-amd64"),
+        ("debian-docker", "/usr/lib/jvm/temurin-25-jdk-amd64"),
     ],
 )
-def test_java_shell_selects_java_17(tmp_path: Path, env_name: str, java_home: str) -> None:
+def test_java_shell_selects_java_25(tmp_path: Path, env_name: str, java_home: str) -> None:
     prelude = """\
-brew() { printf '/opt/testbrew/opt/openjdk@17\\n'; }
+brew() { printf '/opt/testbrew/opt/openjdk@25\\n'; }
 dpkg() { printf 'amd64\\n'; }
 """
     result = _run_tool_setup(
