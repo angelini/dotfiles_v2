@@ -189,3 +189,5 @@ JAVA_HOME="$(brew --prefix openjdk@25)/libexec/openjdk.jdk/Contents/Home"
 export JAVA_HOME
 export PATH="$JAVA_HOME/bin:$PATH"
 
+PATH="$HOME/bin:${PATH//":$HOME/bin:"/:}"
+export PATH

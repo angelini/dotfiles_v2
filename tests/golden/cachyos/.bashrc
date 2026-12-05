@@ -163,3 +163,5 @@ JAVA_HOME="/usr/lib/jvm/java-25-openjdk"
 export JAVA_HOME
 export PATH="$JAVA_HOME/bin:$PATH"
 
+PATH="$HOME/bin:${PATH//":$HOME/bin:"/:}"
+export PATH

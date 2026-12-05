@@ -78,6 +78,13 @@ bin_exists() { command -v "$1" >/dev/null 2>&1; }
 [ -f "$HOME/.aliases" ] && source "$HOME/.aliases"
 """
 
+# Components prepend their own directories, so ~/bin moves back to the front
+# to let personal wrappers shadow installed tools.
+BASHRC_FOOTER = """\
+PATH="$HOME/bin:${PATH//":$HOME/bin:"/:}"
+export PATH
+"""
+
 DOCKERFILE_TEMPLATE = """\
 FROM debian:trixie
 RUN apt-get update && apt-get install -y sudo curl git gettext
@@ -121,7 +128,7 @@ def build_env(env: Environment, out_dir: Path, *, artifact_builder: ArtifactBuil
     alias_text = ALIAS_HEADER + (fragment.alias + "\n" if fragment.alias else "")
     (out_dir / "alias.sh").write_text(alias_text)
 
-    bashrc_text = BASHRC_HEADER + (fragment.bashrc + "\n" if fragment.bashrc else "")
+    bashrc_text = BASHRC_HEADER + (fragment.bashrc + "\n" if fragment.bashrc else "") + BASHRC_FOOTER
     (out_dir / ".bashrc").write_text(bashrc_text)
 
     if fragment.configs or fragment.vendors:

@@ -168,3 +168,5 @@ JAVA_HOME="/usr/lib/jvm/temurin-25-jdk-$(dpkg --print-architecture)"
 export JAVA_HOME
 export PATH="$JAVA_HOME/bin:$PATH"
 
+PATH="$HOME/bin:${PATH//":$HOME/bin:"/:}"
+export PATH
