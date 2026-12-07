@@ -384,7 +384,8 @@ fi
 component_begin "python_tools"
 if (
   set -e
-  install_packages gcc make pkgconf openssl libffi
+  install_packages gcc make pkgconf openssl libffi python-yaml
+  python3 -c 'import yaml'
   uv_bin="$(command -v uv 2>/dev/null || echo "$HOME/.local/bin/uv")"
   if [ ! -x "$uv_bin" ]; then
     error "python_tools: uv not found"

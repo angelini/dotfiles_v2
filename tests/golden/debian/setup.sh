@@ -387,7 +387,8 @@ fi
 component_begin "python_tools"
 if (
   set -e
-  install_packages build-essential libssl-dev libffi-dev
+  install_packages build-essential libssl-dev libffi-dev python3-yaml
+  python3 -c 'import yaml'
   uv_bin="$(command -v uv 2>/dev/null || echo "$HOME/.local/bin/uv")"
   if [ ! -x "$uv_bin" ]; then
     error "python_tools: uv not found"

@@ -941,10 +941,15 @@ def test_uv_owns_installer_and_shell_path() -> None:
 
 def test_python_tools_per_os_build_deps() -> None:
     debian = PythonTools().render(ENVIRONMENTS["debian"]).setup
+    cachyos = PythonTools().render(ENVIRONMENTS["cachyos"]).setup
     macos = PythonTools().render(ENVIRONMENTS["macos"]).setup
     assert "build-essential" in debian
+    assert "python3-yaml" in debian
+    assert "python-yaml" in cachyos
     assert "install_packages" not in macos
-    for setup in (debian, macos):
+    assert "python3 -m pip install --user PyYAML" in macos
+    for setup in (debian, cachyos, macos):
+        assert "python3 -c 'import yaml'" in setup
         assert "install_script uv" not in setup
         assert 'uv_bin="$(command -v uv 2>/dev/null || echo "$HOME/.local/bin/uv")"' in setup
         assert '[ ! -x "$uv_bin" ]' in setup

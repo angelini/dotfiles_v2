@@ -257,6 +257,10 @@ fi
 component_begin "python_tools"
 if (
   set -e
+  if ! python3 -c 'import yaml' >/dev/null 2>&1; then
+    python3 -m pip install --user PyYAML
+  fi
+  python3 -c 'import yaml'
   uv_bin="$(command -v uv 2>/dev/null || echo "$HOME/.local/bin/uv")"
   if [ ! -x "$uv_bin" ]; then
     error "python_tools: uv not found"

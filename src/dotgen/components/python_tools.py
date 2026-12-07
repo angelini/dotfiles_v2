@@ -6,10 +6,16 @@ from dotgen.fragment import Fragment
 from dotgen.types import OS
 
 _BUILD_DEPS: dict[OS, tuple[str, ...]] = {
-    OS.CACHYOS: ("gcc", "make", "pkgconf", "openssl", "libffi"),
-    OS.DEBIAN: ("build-essential", "libssl-dev", "libffi-dev"),
+    OS.CACHYOS: ("gcc", "make", "pkgconf", "openssl", "libffi", "python-yaml"),
+    OS.DEBIAN: ("build-essential", "libssl-dev", "libffi-dev", "python3-yaml"),
     OS.MACOS: (),
 }
+
+_MACOS_PYYAML = """\
+if ! python3 -c 'import yaml' >/dev/null 2>&1; then
+  python3 -m pip install --user PyYAML
+fi
+"""
 
 _INSTALL = """\
 uv_bin="$(command -v uv 2>/dev/null || echo "$HOME/.local/bin/uv")"
@@ -35,5 +41,8 @@ class PythonTools:
         body = ""
         if deps:
             body += argv("install_packages", *deps) + "\n"
+        if env.os is OS.MACOS:
+            body += _MACOS_PYYAML
+        body += "python3 -c 'import yaml'\n"
         body += _INSTALL
         return Fragment(setup=body)
