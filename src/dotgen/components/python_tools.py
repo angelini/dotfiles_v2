@@ -13,7 +13,9 @@ _BUILD_DEPS: dict[OS, tuple[str, ...]] = {
 
 _MACOS_PYYAML = """\
 if ! python3 -c 'import yaml' >/dev/null 2>&1; then
-  python3 -m pip install --user PyYAML
+  # Homebrew's externally managed Python rejects pip install --user.
+  python_user_site="$(python3 -m site --user-site)"
+  python3 -m pip install --target "$python_user_site" PyYAML
 fi
 """
 

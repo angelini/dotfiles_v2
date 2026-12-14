@@ -947,7 +947,8 @@ def test_python_tools_per_os_build_deps() -> None:
     assert "python3-yaml" in debian
     assert "python-yaml" in cachyos
     assert "install_packages" not in macos
-    assert "python3 -m pip install --user PyYAML" in macos
+    assert 'python_user_site="$(python3 -m site --user-site)"' in macos
+    assert 'python3 -m pip install --target "$python_user_site" PyYAML' in macos
     for setup in (debian, cachyos, macos):
         assert "python3 -c 'import yaml'" in setup
         assert "install_script uv" not in setup

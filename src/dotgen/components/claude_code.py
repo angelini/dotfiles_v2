@@ -14,7 +14,7 @@ _install_serena() {
     error "_install_serena: uv not found"
     return 1
   fi
-  if "$uv_bin" tool list 2>/dev/null | grep -q '^serena-agent'; then
+  if "$uv_bin" tool list 2>/dev/null | grep '^serena-agent' >/dev/null; then
     return 0
   fi
   "$uv_bin" tool install --from https://github.com/oraios/serena/archive/refs/heads/main.tar.gz serena-agent

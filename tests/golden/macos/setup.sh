@@ -258,7 +258,9 @@ component_begin "python_tools"
 if (
   set -e
   if ! python3 -c 'import yaml' >/dev/null 2>&1; then
-    python3 -m pip install --user PyYAML
+    # Homebrew's externally managed Python rejects pip install --user.
+    python_user_site="$(python3 -m site --user-site)"
+    python3 -m pip install --target "$python_user_site" PyYAML
   fi
   python3 -c 'import yaml'
   uv_bin="$(command -v uv 2>/dev/null || echo "$HOME/.local/bin/uv")"
@@ -288,7 +290,7 @@ if (
       error "_install_serena: uv not found"
       return 1
     fi
-    if "$uv_bin" tool list 2>/dev/null | grep -q '^serena-agent'; then
+    if "$uv_bin" tool list 2>/dev/null | grep '^serena-agent' >/dev/null; then
       return 0
     fi
     "$uv_bin" tool install --from https://github.com/oraios/serena/archive/refs/heads/main.tar.gz serena-agent
@@ -341,7 +343,7 @@ if (
   fi
   if bin_exists gh && gh auth status >/dev/null 2>&1; then
     _sig_key="$(awk '{print $2}' "$HOME/.ssh/id_signing.pub")"
-    if ! gh ssh-key list 2>/dev/null | grep -qF "$_sig_key"; then
+    if ! gh ssh-key list 2>/dev/null | grep -F "$_sig_key" >/dev/null; then
       gh ssh-key add "$HOME/.ssh/id_signing.pub" \
         --type signing \
         --title "$(detect_os)-$(hostname)-signing"

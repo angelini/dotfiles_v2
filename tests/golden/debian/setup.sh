@@ -166,7 +166,7 @@ if (
     install -m 0755 "$tmp/$dir/hx" "$HOME/bin/hx"
     ensure_dir "$HOME/.config/helix"
     rm -rf "$HOME/.config/helix/runtime"
-    cp -r "$tmp/$dir/runtime" "$HOME/.config/helix/runtime"
+    cp -R "$tmp/$dir/runtime" "$HOME/.config/helix/runtime"
     rm -rf "$tmp"
   }
   if ! bin_exists hx; then
@@ -416,7 +416,7 @@ if (
       error "_install_serena: uv not found"
       return 1
     fi
-    if "$uv_bin" tool list 2>/dev/null | grep -q '^serena-agent'; then
+    if "$uv_bin" tool list 2>/dev/null | grep '^serena-agent' >/dev/null; then
       return 0
     fi
     "$uv_bin" tool install --from https://github.com/oraios/serena/archive/refs/heads/main.tar.gz serena-agent
@@ -471,7 +471,7 @@ if (
   fi
   if bin_exists gh && gh auth status >/dev/null 2>&1; then
     _sig_key="$(awk '{print $2}' "$HOME/.ssh/id_signing.pub")"
-    if ! gh ssh-key list 2>/dev/null | grep -qF "$_sig_key"; then
+    if ! gh ssh-key list 2>/dev/null | grep -F "$_sig_key" >/dev/null; then
       gh ssh-key add "$HOME/.ssh/id_signing.pub" \
         --type signing \
         --title "$(detect_os)-$(hostname)-signing"

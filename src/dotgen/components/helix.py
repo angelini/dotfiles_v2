@@ -49,7 +49,7 @@ _install_helix_linux() {{
   install -m 0755 "$tmp/$dir/hx" "$HOME/bin/hx"
   ensure_dir "$HOME/.config/helix"
   rm -rf "$HOME/.config/helix/runtime"
-  cp -r "$tmp/$dir/runtime" "$HOME/.config/helix/runtime"
+  cp -R "$tmp/$dir/runtime" "$HOME/.config/helix/runtime"
   rm -rf "$tmp"
 }}
 if ! bin_exists hx; then

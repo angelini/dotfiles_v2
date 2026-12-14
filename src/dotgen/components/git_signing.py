@@ -12,7 +12,7 @@ if [ ! -f "$HOME/.ssh/id_signing" ]; then
 fi
 if bin_exists gh && gh auth status >/dev/null 2>&1; then
   _sig_key="$(awk '{print $2}' "$HOME/.ssh/id_signing.pub")"
-  if ! gh ssh-key list 2>/dev/null | grep -qF "$_sig_key"; then
+  if ! gh ssh-key list 2>/dev/null | grep -F "$_sig_key" >/dev/null; then
     gh ssh-key add "$HOME/.ssh/id_signing.pub" \
       --type signing \
       --title "$(detect_os)-$(hostname)-signing"
