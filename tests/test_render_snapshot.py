@@ -120,8 +120,7 @@ def test_codex_installs_after_node_in_full_profiles(built_root: Path, env_name: 
         assert setup.index(install) < setup.index(register)
         assert setup.index('component_end "claude_code" 0') < setup.index(register)
         assert setup.count('install_config_dir "$DIR/config/codex/skills" "$HOME/.agents/skills" "codex-skills"') == 1
-        for skill in ("branch-and-pr", "work-recap"):
-            assert (built_root / env_name / "config" / "codex" / "skills" / skill / "SKILL.md").is_file()
+        assert (built_root / env_name / "config/codex/skills/fixture/SKILL.md").is_file()
 
 
 def test_agent_config_rendered_overlay_contract(built_root: Path) -> None:
@@ -156,20 +155,10 @@ def test_agent_config_rendered_overlay_contract(built_root: Path) -> None:
         pi_managed_patch = config / "managed-settings" / "pi.json"
         assert pi_managed_patch.is_file()
         assert pi_managed_patch.stat().st_mode & 0o777 == 0o600
-        managed_pi = json.loads(pi_managed_patch.read_text())
-        assert managed_pi["subagents"] == {"disableBuiltins": True}
-        assert managed_pi["packages"][-1] == "~/.local/share/steps"
         assert "  managed-settings/pi.json" in manifest
         assert "  pi/agent/settings.json" not in manifest
         assert (config / "pi" / "agent" / "AGENTS.md").is_file()
-        for agent in ("history-reviewer", "researcher", "session-auditor"):
-            profile = config / "pi" / "agent" / "agents" / f"{agent}.md"
-            assert profile.is_file()
-            frontmatter = profile.read_text().split("---", 2)[1]
-            assert f"\nname: {agent}\n" in f"\n{frontmatter}"
-            assert "\npackage:" not in f"\n{frontmatter}"
-        assert (config / "pi" / "agent" / "agents" / "session-auditor" / "session-audit.ts").is_file()
-        assert (config / "pi" / "agent" / "agents" / "session-auditor" / "session-audit-core.mjs").is_file()
+        assert (config / "pi/agent/agents/reviewer.md").is_file()
         assert (config / "pi" / "sandbox" / "pi-sandbox.sh").is_file()
         assert (config / "pi" / "sandbox" / "pi-macos.sb").is_file() is (env_name != "cachyos")
         for path in ("auth.json", "sessions", "mcp-oauth", "extensions/context7/cache"):
@@ -251,7 +240,7 @@ def test_generated_bundle_migrates_legacy_claude_settings_ownership(tmp_path: Pa
     live = home / ".claude"
     live.mkdir(parents=True)
     settings = live / "settings.json"
-    settings.write_text('{"includeCoAuthoredBy":true,"theme":"dark","permissions":{"allow":["local"]},"unmanaged":"keep"}\n')
+    settings.write_text('{"model":"legacy","permissions":{"allow":["local"],"deny":["old-tool"]},"unmanaged":"keep"}\n')
     (live / "CLAUDE.md").write_text("legacy\n")
     manifest = state / "dotgen" / "install-config-dir" / "claude.manifest"
     manifest.parent.mkdir(parents=True)
@@ -270,14 +259,11 @@ install_json_patch {shlex.quote(str(bundle / "config" / "managed-settings" / "cl
     first = subprocess.run(["/bin/bash", str(script)], capture_output=True, text=True)
 
     assert first.returncode == 0, first.stderr
-    merged = json.loads(settings.read_text())
-    assert merged["includeCoAuthoredBy"] is False
-    assert merged["theme"] == "light"
-    assert merged["tui"] == "fullscreen"
-    assert merged["skipAutoPermissionPrompt"] is True
-    assert merged["skipWorkflowUsageWarning"] is True
-    assert merged["permissions"] == {"allow": ["local"], "defaultMode": "auto"}
-    assert merged["unmanaged"] == "keep"
+    assert json.loads(settings.read_text()) == {
+        "model": "fixture-model",
+        "permissions": {"allow": ["local"], "deny": ["fixture-tool"]},
+        "unmanaged": "keep",
+    }
     assert settings.stat().st_mode & 0o777 == 0o600
     records = manifest.read_bytes().split(b"\0")[:-1]
     assert b"settings.json" not in records[2:]
@@ -340,14 +326,12 @@ install_json_patch {shlex.quote(str(bundle / "config" / "managed-settings" / "pi
     first = subprocess.run(["/bin/bash", str(script)], capture_output=True, text=True)
 
     assert first.returncode == 0, first.stderr
-    merged = json.loads(settings.read_text())
-    assert merged["defaultModel"] == "gpt-6.1-sol"
-    assert merged["defaultThinkingLevel"] == "high"
-    assert "openai/gpt-6.1-terra" in merged["enabledModels"]
-    assert merged["packages"][-1] == "~/.local/share/steps"
-    assert merged["theme"] == "light"
-    assert merged["lastChangelogVersion"] == "0.82.1"
-    assert merged["unmanaged"] == "keep"
+    assert json.loads(settings.read_text()) == {
+        "defaultModel": "fixture-model",
+        "packages": ["npm:fixture-extension"],
+        "lastChangelogVersion": "0.82.1",
+        "unmanaged": "keep",
+    }
     assert settings.stat().st_mode & 0o777 == 0o600
     records = manifest.read_bytes().split(b"\0")[:-1]
     assert b"settings.json" not in records[2:]

@@ -1,22 +1,6 @@
 {
-  "hooks": {
-    "SessionStart": [
-      {
-        "hooks": [
-          {
-            "command": "~/.claude/hooks/serena-reminder.sh",
-            "type": "command"
-          }
-        ]
-      }
-    ]
-  },
-  "includeCoAuthoredBy": false,
   "permissions": {
-    "defaultMode": "auto"
+    "deny": ["fixture-tool"]
   },
-  "skipAutoPermissionPrompt": true,
-  "skipWorkflowUsageWarning": true,
-  "theme": "light",
-  "tui": "fullscreen"
+  "model": "fixture-model"
 }

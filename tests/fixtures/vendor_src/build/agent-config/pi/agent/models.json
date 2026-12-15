@@ -1,11 +1,10 @@
 {
   "providers": {
-    "google-vertex": {
-      "api": "google-vertex",
-      "baseUrl": "https://{location}-aiplatform.googleapis.com",
+    "fixture-provider": {
+      "baseUrl": "https://example.invalid",
       "models": [
         {
-          "id": "gemini-fixture"
+          "id": "fixture-model"
         }
       ]
     }

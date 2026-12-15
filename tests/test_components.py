@@ -37,7 +37,6 @@ from dotgen.components.marksman import Marksman
 from dotgen.components.node_fnm import NodeFnm
 from dotgen.components.orbstack import OrbStack
 from dotgen.components.pi_agent import (  # pyright: ignore[reportPrivateUsage]
-    _PI_EXTENSION_PACKAGES,
     _PI_GLOBAL_PACKAGES,
     _PI_INSTALLER_URL,
     SANDBOX_HOME_POLICY,
@@ -897,14 +896,7 @@ def test_claude_code_settings() -> None:
     assert {config.dest for config in frag.configs} == {"managed-settings/claude.json"}
     cfg = frag.configs[0]
     assert cfg.mode == 0o600
-    assert '"includeCoAuthoredBy": false' in cfg.content
-    assert '"defaultMode": "auto"' in cfg.content
-    assert '"skipAutoPermissionPrompt": true' in cfg.content
-    assert '"skipWorkflowUsageWarning": true' in cfg.content
-    assert '"theme": "light"' in cfg.content
-    assert '"tui": "fullscreen"' in cfg.content
-    assert '"SessionStart"' in cfg.content
-    assert "~/.claude/hooks/serena-reminder.sh" in cfg.content
+    assert json.loads(cfg.content) == {"model": "fixture-model", "permissions": {"deny": ["fixture-tool"]}}
 
 
 def test_claude_code_setup_installs_serena_via_uv_tool() -> None:
@@ -913,7 +905,7 @@ def test_claude_code_setup_installs_serena_via_uv_tool() -> None:
     assert setup.count('install_json_patch "$DIR/config/managed-settings/claude.json" "$HOME/.claude/settings.json" 0600') == 1
     assert 'install_config "$DIR/config/claude/settings.json" "$HOME/.claude/settings.json"' not in setup
     assert 'install_config "$DIR/config/claude/CLAUDE.md"' not in setup
-    assert 'install_config "$DIR/config/claude/hooks/serena-reminder.sh"' not in setup
+    assert 'install_config "$DIR/config/claude/hooks/' not in setup
     assert "chmod" not in setup
     assert "tool install --from https://github.com/oraios/serena/archive/refs/heads/main.tar.gz serena-agent" in setup
     assert "claude mcp list" not in setup
@@ -1489,7 +1481,6 @@ def test_pi_agent_setup() -> None:
         "typescript-language-server",
     )
     assert "@earendil-works/pi-coding-agent" not in npm_lines[0]
-    assert not set(_PI_EXTENSION_PACKAGES) & set(_PI_GLOBAL_PACKAGES)
     assert "npm uninstall" not in frag.setup
     assert "pi-web-access" not in npm_lines[0]
     pi_config_install = 'install_config_dir "$DIR/config/pi/agent" "$HOME/.pi/agent" "pi-agent" "settings.json"'
@@ -1521,24 +1512,7 @@ def test_pi_agent_setup() -> None:
     assert "CONTEXT7_API_KEY" in frag.secrets
     settings = next(cf for cf in frag.configs if cf.dest == "managed-settings/pi.json")
     assert settings.mode == 0o600
-    configured_extensions = tuple(source.removeprefix("npm:") for source in json.loads(settings.content)["packages"] if source.startswith("npm:"))
-    assert configured_extensions == _PI_EXTENSION_PACKAGES
-    assert '"defaultModel": "gpt-6.1-sol"' in settings.content
-    assert '"defaultThinkingLevel": "high"' in settings.content
-    assert "openai/gpt-6.1-sol" in settings.content
-    assert "openai/gpt-6.1-terra" in settings.content
-    assert "lastChangelogVersion" not in settings.content
-    assert "npm:@plannotator/pi-extension" not in settings.content
-    assert "npm:pi-simplify" not in settings.content
-    assert "npm:@dreki-gg/pi-context7" in settings.content
-    assert "npm:@spences10/pi-lsp" in settings.content
-    assert "npm:pi-edit-hooks" in settings.content
-    assert "pi-lens" not in settings.content
-    assert "npm:@juicesharp/rpiv-btw" in settings.content
-    assert "npm:@vanillagreen/pi-web-tools" in settings.content
-    assert "npm:pi-web-access" not in settings.content
-    assert '"~/repos/pi-angelini"' in settings.content
-    assert '"~/.local/share/steps"' in settings.content
+    assert json.loads(settings.content) == {"defaultModel": "fixture-model", "packages": ["npm:fixture-extension"]}
     assert "install_npm_global ~/repos/pi-angelini" not in frag.setup
     assert 'install_config_dir "$DIR/config/pi-angelini" "$HOME/repos/pi-angelini"' in frag.setup
     dests = {cf.dest for cf in frag.configs}
@@ -1642,7 +1616,6 @@ def test_pi_agent_sandbox_configs() -> None:
     frag = PiAgent().render(ENVIRONMENTS["macos"])
     script = next(cf for cf in frag.configs if cf.dest == "pi/sandbox/pi-sandbox.sh")
     profile = next(cf for cf in frag.configs if cf.dest == "pi/sandbox/pi-macos.sb")
-    models = next(cf for cf in frag.configs if cf.dest == "pi/agent/models.json")
     assert script.mode == 0o755
     assert script.content.count('"DOTGEN_PI_SANDBOX=1"') == 2
     assert ".doppler" in SANDBOX_HOME_POLICY.readonly_dirs
@@ -1766,15 +1739,9 @@ def test_pi_agent_sandbox_configs() -> None:
         assert script.content.count(f'"{variable}=${{{variable}:-}}"') == 2
     assert "__SANDBOX_" not in script.content
     assert "__MACOS_" not in profile.content
-    parsed_models = json.loads(models.content)
-    google = parsed_models["providers"]["my-google"]
-    assert google["api"] == "google-generative-ai"
-    assert google["apiKey"] == "$GEMINI_API_KEY"
-    assert google["models"][0]["id"] == "gemini-3.8-flash"
 
 
 _VENDOR_SRC = Path(__file__).parent / "fixtures" / "vendor_src"
-_AGENT_CONFIG_SRC = _VENDOR_SRC / "build" / "agent-config"
 _STEPS_SRC = _VENDOR_SRC / "build" / "steps"
 
 
@@ -1886,17 +1853,16 @@ def test_managed_settings_missing_patch_names_source(monkeypatch: pytest.MonkeyP
     assert exc_info.value.filename == str(root / "settings" / "claude.managed.json")
 
 
-def test_agent_config_components_share_disjoint_filtered_namespaces(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    monkeypatch.setenv("DOTGEN_AGENT_CONFIG_ROOT", str(_AGENT_CONFIG_SRC))
+def test_agent_config_components_share_disjoint_filtered_namespaces(agent_config_source: Path, tmp_path: Path) -> None:
     claude = ClaudeCode().render(ENVIRONMENTS["macos"])
     pi = PiAgent().render(ENVIRONMENTS["macos"])
     claude_vendor = next(vendor for vendor in claude.vendors if vendor.dest == "claude")
     pi_vendor = next(vendor for vendor in pi.vendors if vendor.dest == "pi/agent")
 
-    assert claude_vendor.source == _AGENT_CONFIG_SRC / "claude"
+    assert claude_vendor.source == agent_config_source / "claude"
     assert claude_vendor.dest == "claude"
     assert claude_vendor.include_globs == ("CLAUDE.md", "agents/*.md", "commands/review.md", "hooks/*", "skills/**")
-    assert pi_vendor.source == _AGENT_CONFIG_SRC / "pi" / "agent"
+    assert pi_vendor.source == agent_config_source / "pi" / "agent"
     assert pi_vendor.dest == "pi/agent"
     assert pi_vendor.include_globs[:2] == (
         "AGENTS.md",
@@ -1920,23 +1886,14 @@ def test_agent_config_components_share_disjoint_filtered_namespaces(monkeypatch:
     assert {config.dest for config in claude.configs} == {"managed-settings/claude.json"}
     claude_settings = claude.configs[0]
     assert claude_settings.mode == 0o600
-    managed_claude = json.loads(claude_settings.content)
-    assert managed_claude["permissions"]["defaultMode"] == "auto"
-    assert managed_claude["skipAutoPermissionPrompt"] is True
-    assert managed_claude["skipWorkflowUsageWarning"] is True
-    assert managed_claude["theme"] == "light"
-    assert managed_claude["tui"] == "fullscreen"
     assert {config.dest for config in pi.configs if config.dest.startswith("pi/agent/")} == {
         "pi/agent/models.json",
         "pi/agent/web-search.json",
     }
     pi_settings = next(config for config in pi.configs if config.dest == "managed-settings/pi.json")
     assert pi_settings.mode == 0o600
-    managed_pi = json.loads(pi_settings.content)
-    assert managed_pi["defaultModel"] == "gpt-6.1-sol"
-    assert managed_pi["defaultThinkingLevel"] == "high"
-    assert "openai/gpt-6.1-terra" in managed_pi["enabledModels"]
-    assert managed_pi["theme"] == "light"
+    models = next(config for config in pi.configs if config.dest == "pi/agent/models.json")
+    assert json.loads(models.content) == json.loads((agent_config_source / "pi/agent/models.json").read_text())
     angelini = next(vendor for vendor in pi.vendors if vendor.dest == "pi-angelini")
     assert angelini.source == _pi_angelini_root()
     assert len(pi.vendors) == 2

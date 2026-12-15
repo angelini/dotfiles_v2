@@ -29,18 +29,6 @@ _PI_GLOBAL_PACKAGES = (
 
 _PI_INSTALLER_URL = "https://pi.dev/install.sh"
 
-_PI_EXTENSION_PACKAGES = (
-    "@spences10/pi-lsp",
-    "pi-subagents",
-    "pi-edit-hooks",
-    "@dreki-gg/pi-context7",
-    "@juicesharp/rpiv-ask-user-question",
-    "@juicesharp/rpiv-btw",
-    "@juicesharp/rpiv-todo",
-    "@samfp/pi-memory",
-    "@vanillagreen/pi-web-tools",
-)
-
 
 @dataclass(frozen=True)
 class _SandboxHomePolicy:

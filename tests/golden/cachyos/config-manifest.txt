@@ -1,8 +1,8 @@
-0600  10418492d1c9f8d57e1d14b7cd73d78a9a3ac1f4f4af1352e878da726a5e2c7f  pi/agent/models.json
-0600  2839564b3e3efcbb3867beb3f024411299a296e62a8c8ccd8829845d8fcbd106  managed-settings/codex.json
-0600  4ee60512574e763e67c93de19a8df087c4ad0860de25b10a44e5b41ac7c356e9  managed-settings/pi.json
 0600  567d070b394161cb7f51d551cfcb64d5bdbd03cb8444e7a271823476dc0fd1e6  aws/config
-0600  5dc176ef57dfd03396debb07f5473ad6c38a119a18162ce7fbc6f599a796d128  managed-settings/claude.json
+0600  5b67ae612d23ec138183d19141742c50e3703e82f002f34ce85e62fb21be3572  managed-settings/codex.json
+0600  6f36297b146aa38c5101087dbdca305d91b39180cc7b510b22e105a51a97a821  managed-settings/pi.json
+0600  758fedd57e6f0af13fb8b972bba72aa6166e267187649f08b46a5a1b6c891ef1  managed-settings/claude.json
+0600  867317e456c322b669a97c2ea5ac0cf473360390acaa104f578cf00a79d75a15  pi/agent/models.json
 0600  bd4763be9f7fbdd4b833627d94f35498c03d80a66663ff33834fab7104743895  zed-host-bridge/ssh-linux.conf.template
 0600  c4d45e53eca749a23a9d2a4ce748eccdb9ddab45e1eab466dd4910ad14773cf6  zed-host-bridge/config.json.template
 0644  0d854aca5ea625743eb3aa2c2938e21e75237d547b678f6b45894749a60f69af  pi/agent/web-search.json

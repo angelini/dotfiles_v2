@@ -1,25 +1,4 @@
 {
-  "collapseChangelog": true,
-  "defaultModel": "gpt-6.1-sol",
-  "defaultProvider": "openai",
-  "defaultThinkingLevel": "high",
-  "enabledModels": [
-    "openai/gpt-6.1-sol",
-    "openai/gpt-6.1-terra"
-  ],
-  "packages": [
-    "npm:@spences10/pi-lsp",
-    "npm:pi-subagents",
-    "npm:pi-edit-hooks",
-    "npm:@dreki-gg/pi-context7",
-    "npm:@juicesharp/rpiv-ask-user-question",
-    "npm:@juicesharp/rpiv-btw",
-    "npm:@juicesharp/rpiv-todo",
-    "npm:@samfp/pi-memory",
-    "npm:@vanillagreen/pi-web-tools",
-    "~/repos/pi-angelini",
-    "~/.local/share/steps"
-  ],
-  "quietStartup": false,
-  "theme": "light"
+  "defaultModel": "fixture-model",
+  "packages": ["npm:fixture-extension"]
 }
