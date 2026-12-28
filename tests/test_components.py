@@ -893,7 +893,7 @@ def test_gcloud_retains_selected_public_helpers() -> None:
 
 def test_claude_code_settings() -> None:
     frag = ClaudeCode().render(ENVIRONMENTS["macos"])
-    assert {config.dest for config in frag.configs} == {"managed-settings/claude.json"}
+    assert {config.dest for config in frag.configs} == {"managed-settings/claude.json", "serena/serena-symbols.yml", "serena/configure_serena.py"}
     cfg = frag.configs[0]
     assert cfg.mode == 0o600
     assert json.loads(cfg.content) == {"model": "fixture-model", "permissions": {"deny": ["fixture-tool"]}}
@@ -907,10 +907,10 @@ def test_claude_code_setup_installs_serena_via_uv_tool() -> None:
     assert 'install_config "$DIR/config/claude/CLAUDE.md"' not in setup
     assert 'install_config "$DIR/config/claude/hooks/' not in setup
     assert "chmod" not in setup
-    assert "tool install --from https://github.com/oraios/serena/archive/refs/heads/main.tar.gz serena-agent" in setup
+    assert "tool install --python 3.13 --upgrade --refresh-package serena-agent --from https://github.com/oraios/serena/archive/refs/heads/main.tar.gz serena-agent" in setup
     assert "claude mcp list" not in setup
     assert "jq -e '.mcpServers.serena // empty'" in setup
-    assert "claude mcp add serena -s user -- serena start-mcp-server --context claude-code --project-from-cwd" in setup
+    assert "claude mcp add serena -s user -- serena start-mcp-server --context dotgen-symbols --project-from-cwd" in setup
 
 
 def test_uv_precedes_every_consumer() -> None:
@@ -1883,7 +1883,7 @@ def test_agent_config_components_share_disjoint_filtered_namespaces(agent_config
     assert "README.md" not in _vendored(claude_vendor, tmp_path / "claude-again")
     assert "extensions/context7/cache/generated.json" not in _vendored(pi_vendor, tmp_path / "pi-again")
     assert len(claude.vendors) == 1
-    assert {config.dest for config in claude.configs} == {"managed-settings/claude.json"}
+    assert {config.dest for config in claude.configs} == {"managed-settings/claude.json", "serena/serena-symbols.yml", "serena/configure_serena.py"}
     claude_settings = claude.configs[0]
     assert claude_settings.mode == 0o600
     assert {config.dest for config in pi.configs if config.dest.startswith("pi/agent/")} == {

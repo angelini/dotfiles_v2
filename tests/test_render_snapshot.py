@@ -115,10 +115,13 @@ def test_codex_installs_after_node_in_full_profiles(built_root: Path, env_name: 
     else:
         assert setup.count(install) == 1
         assert setup.index('component_end "node_fnm" 0') < setup.index(install)
-        register = 'codex mcp add serena -- "$HOME/.local/bin/serena" start-mcp-server --context codex --project-from-cwd\n'
-        assert setup.count(register) == 1
+        register = 'python "$DIR/config/codex/merge-settings.py"'
         assert setup.index(install) < setup.index(register)
         assert setup.index('component_end "claude_code" 0') < setup.index(register)
+        config = built_root / env_name / "config"
+        server = json.loads((config / "managed-settings/codex.json").read_text())["mcp_servers"]["serena"]
+        assert " ".join([server["command"], *server["args"]]) in setup
+        assert (config / "serena/serena-symbols.yml").is_file()
         assert setup.count('install_config_dir "$DIR/config/codex/skills" "$HOME/.agents/skills" "codex-skills"') == 1
         assert (built_root / env_name / "config/codex/skills/fixture/SKILL.md").is_file()
 
@@ -201,8 +204,8 @@ def test_agent_config_rendered_overlay_contract(built_root: Path) -> None:
             assert 'install_config "$DIR/config/claude/hooks/' not in setup
             assert 'chmod +x "$HOME/.claude/hooks/' not in setup
             assert "install_script claude https://claude.ai/install.sh" in setup
-            assert "tool install --from https://github.com/oraios/serena/archive/refs/heads/main.tar.gz serena-agent" in setup
-            assert "claude mcp add serena -s user -- serena start-mcp-server --context claude-code --project-from-cwd" in setup
+            assert "tool install --python 3.13 --upgrade --refresh-package serena-agent --from https://github.com/oraios/serena/archive/refs/heads/main.tar.gz serena-agent" in setup
+            assert "claude mcp add serena -s user -- serena start-mcp-server --context dotgen-symbols --project-from-cwd" in setup
             assert setup.count(claude_patch_call) == 1
             assert 'install_config "$DIR/config/claude/settings.json"' not in setup
             assert not (config / "claude" / "settings.json").exists()

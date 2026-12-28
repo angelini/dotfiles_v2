@@ -1,0 +1,20 @@
+description: Code navigation and reference-aware refactoring for Codex and Claude Code
+prompt: |
+  Use get_symbols_overview for a file map, find_symbol for a definition, and
+  find_referencing_symbols or find_implementations to follow relationships.
+  Limit the search to the relevant path and request bodies only when useful.
+  Use native tools for file operations, ordinary edits, text searches and shell commands.
+  Use native tools if a language server is unavailable or the checkout differs from the active project.
+  When forwarding an MCP result, return its text once.
+structured_tool_output: false
+fixed_tools:
+  - initial_instructions
+  - activate_project
+  - get_symbols_overview
+  - find_symbol
+  - find_declaration
+  - find_referencing_symbols
+  - find_implementations
+  - get_diagnostics_for_file
+  - rename_symbol
+  - safe_delete_symbol

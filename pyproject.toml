@@ -12,7 +12,12 @@ dependencies = [
 dotgen = "dotgen.cli:main"
 
 [dependency-groups]
-dev = ["ruff>=0.6", "ty>=0.0.1a1", "pytest>=8"]
+dev = [
+    "ruff>=0.6",
+    "ty>=0.0.1a1",
+    "pytest>=8",
+    "ruamel-yaml==0.18.14",
+]
 
 [build-system]
 requires = ["hatchling"]
