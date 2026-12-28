@@ -893,13 +893,13 @@ def test_gcloud_retains_selected_public_helpers() -> None:
 
 def test_claude_code_settings() -> None:
     frag = ClaudeCode().render(ENVIRONMENTS["macos"])
-    assert {config.dest for config in frag.configs} == {"managed-settings/claude.json", "serena/serena-symbols.yml", "serena/configure_serena.py"}
+    assert {config.dest for config in frag.configs} == {"managed-settings/claude.json"}
     cfg = frag.configs[0]
     assert cfg.mode == 0o600
     assert json.loads(cfg.content) == {"model": "fixture-model", "permissions": {"deny": ["fixture-tool"]}}
 
 
-def test_claude_code_setup_installs_serena_via_uv_tool() -> None:
+def test_claude_code_setup_installs_native_lsp_plugins() -> None:
     setup = ClaudeCode().render(ENVIRONMENTS["macos"]).setup
     assert setup.count('install_config_dir "$DIR/config/claude" "$HOME/.claude" "claude" "settings.json"') == 1
     assert setup.count('install_json_patch "$DIR/config/managed-settings/claude.json" "$HOME/.claude/settings.json" 0600') == 1
@@ -907,10 +907,11 @@ def test_claude_code_setup_installs_serena_via_uv_tool() -> None:
     assert 'install_config "$DIR/config/claude/CLAUDE.md"' not in setup
     assert 'install_config "$DIR/config/claude/hooks/' not in setup
     assert "chmod" not in setup
-    assert "tool install --python 3.13 --upgrade --refresh-package serena-agent --from https://github.com/oraios/serena/archive/refs/heads/main.tar.gz serena-agent" in setup
-    assert "claude mcp list" not in setup
-    assert "jq -e '.mcpServers.serena // empty'" in setup
-    assert "claude mcp add serena -s user -- serena start-mcp-server --context dotgen-symbols --project-from-cwd" in setup
+    assert 'install_npm_global --prefix "$HOME/.local" pyright typescript-language-server typescript' in setup
+    assert "for plugin in gopls-lsp pyright-lsp typescript-lsp" in setup
+    assert 'claude plugin install "$plugin@claude-plugins-official" --scope user' in setup
+    assert "claude mcp remove serena -s user" in setup
+    assert "claude mcp add serena" not in setup
 
 
 def test_uv_precedes_every_consumer() -> None:
@@ -919,7 +920,7 @@ def test_uv_precedes_every_consumer() -> None:
         assert names.count("uv") == 1
         assert names.count("steps") == 1
         assert names.index("uv") < names.index("steps") < names.index("pi_agent")
-        for consumer in ("python_tools", "claude_code"):
+        for consumer in ("python_tools", "codex"):
             if consumer in names:
                 assert names.index("uv") < names.index(consumer)
 
@@ -981,7 +982,6 @@ def test_environment_component_distribution() -> None:
         "kubectl",
         "uv",
         "python_tools",
-        "claude_code",
         "steps",
         "gh",
         "git_signing",
@@ -1016,7 +1016,6 @@ def test_cachyos_core_profile_is_explicit_ordered_and_renderable() -> None:
         "kubectl",
         "uv",
         "python_tools",
-        "claude_code",
         "gh",
         "git_signing",
         "rust",
@@ -1024,6 +1023,7 @@ def test_cachyos_core_profile_is_explicit_ordered_and_renderable() -> None:
         "terraform",
         "zig",
         "node_fnm",
+        "claude_code",
         "codex",
         "steps",
         "pi_agent",
@@ -1883,7 +1883,7 @@ def test_agent_config_components_share_disjoint_filtered_namespaces(agent_config
     assert "README.md" not in _vendored(claude_vendor, tmp_path / "claude-again")
     assert "extensions/context7/cache/generated.json" not in _vendored(pi_vendor, tmp_path / "pi-again")
     assert len(claude.vendors) == 1
-    assert {config.dest for config in claude.configs} == {"managed-settings/claude.json", "serena/serena-symbols.yml", "serena/configure_serena.py"}
+    assert {config.dest for config in claude.configs} == {"managed-settings/claude.json"}
     claude_settings = claude.configs[0]
     assert claude_settings.mode == 0o600
     assert {config.dest for config in pi.configs if config.dest.startswith("pi/agent/")} == {

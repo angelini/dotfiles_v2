@@ -411,10 +411,12 @@ The Codex installer merges the supplied managed settings into `${CODEX_HOME:-$HO
 
 The installer deploys bundled Codex skills to `~/.agents/skills`. It updates managed files, removes retired managed files, and preserves unrelated local skills.
 
-### Serena
+### Claude Code language servers
 
-Full profiles update Serena from upstream `main` with Python 3.13. The Claude Code component installs the shared [symbol tools context](src/dotgen/resources/serena-symbols.yml), selects the tools interface in `~/.serena/serena_config.yml`, and removes the stock editing prompt. Both clients use native file operations and shell commands. The context returns a single text result for each MCP call.
+Full profiles install the official `gopls-lsp`, `pyright-lsp`, and `typescript-lsp` plugins at user scope. The Go component installs `gopls`. The Claude component installs Pyright, TypeScript, and the TypeScript language server via npm, and removes the legacy user-scoped Serena MCP registration. Start a fresh Claude session after deployment.
 
-The sibling `agent_config` repository supplies Claude instructions and the Codex MCP registration through `settings/codex.managed.json`. The installer removes the old Claude manual reminder and merges Serena's conditional startup and resume hook into Codex's `hooks.json`. Existing sessions need a restart to discover the new tools.
+### Serena for Codex
+
+The Codex component installs Serena from upstream `main` with Python 3.13, deploys the [symbol tools context](src/dotgen/resources/serena-symbols.yml), and configures the tools interface. It merges the MCP registration from `agent_config/settings/codex.managed.json` and the conditional startup and resume hook. The installer also removes the retired Claude reminder hook.
 
 Each checkout selects its own language servers in `.serena/project.yml` or `.serena/project.local.yml`. For Limrun, include `go`, `python`, and `typescript` in `language_servers`. These files stay local to the checkout.

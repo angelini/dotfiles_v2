@@ -120,7 +120,8 @@ def test_codex_installs_after_node_in_full_profiles(built_root: Path, env_name: 
         assert setup.index('component_end "claude_code" 0') < setup.index(register)
         config = built_root / env_name / "config"
         server = json.loads((config / "managed-settings/codex.json").read_text())["mcp_servers"]["serena"]
-        assert " ".join([server["command"], *server["args"]]) in setup
+        assert server["command"] == "serena"
+        assert server["args"] == ["start-mcp-server", "--context", "dotgen-symbols", "--project-from-cwd"]
         assert (config / "serena/serena-symbols.yml").is_file()
         assert setup.count('install_config_dir "$DIR/config/codex/skills" "$HOME/.agents/skills" "codex-skills"') == 1
         assert (built_root / env_name / "config/codex/skills/fixture/SKILL.md").is_file()
@@ -205,7 +206,8 @@ def test_agent_config_rendered_overlay_contract(built_root: Path) -> None:
             assert 'chmod +x "$HOME/.claude/hooks/' not in setup
             assert "install_script claude https://claude.ai/install.sh" in setup
             assert "tool install --python 3.13 --upgrade --refresh-package serena-agent --from https://github.com/oraios/serena/archive/refs/heads/main.tar.gz serena-agent" in setup
-            assert "claude mcp add serena -s user -- serena start-mcp-server --context dotgen-symbols --project-from-cwd" in setup
+            assert "claude mcp add serena" not in setup
+            assert "claude mcp remove serena -s user" in setup
             assert setup.count(claude_patch_call) == 1
             assert 'install_config "$DIR/config/claude/settings.json"' not in setup
             assert not (config / "claude" / "settings.json").exists()

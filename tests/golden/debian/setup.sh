@@ -403,49 +403,6 @@ else
   _rc=$?; component_end "python_tools" "$_rc"; exit "$_rc"
 fi
 
-# --- claude_code ---
-component_begin "claude_code"
-if (
-  set -e
-  export PATH="$HOME/.local/bin:$PATH"
-  install_script claude https://claude.ai/install.sh
-  _install_serena() {
-    local uv_bin
-    uv_bin="$(command -v uv 2>/dev/null || echo "$HOME/.local/bin/uv")"
-    if [ ! -x "$uv_bin" ]; then
-      error "_install_serena: uv not found"
-      return 1
-    fi
-    "$uv_bin" tool install --python 3.13 --upgrade --refresh-package serena-agent --from https://github.com/oraios/serena/archive/refs/heads/main.tar.gz serena-agent
-    local serena_home="${SERENA_HOME:-$HOME/.serena}"
-    if [ ! -f "$serena_home/serena_config.yml" ]; then
-      serena init
-    fi
-    install_config "$DIR/config/serena/serena-symbols.yml" "$serena_home/contexts/dotgen-symbols.yml"
-    "$uv_bin" run --no-project --python 3.13 --with ruamel.yaml==0.18.14 python "$DIR/config/serena/configure_serena.py"
-  }
-  _register_serena_mcp() {
-    if ! bin_exists claude; then
-      return 0
-    fi
-    if [ -f "$HOME/.claude.json" ] && jq -e '.mcpServers.serena // empty' "$HOME/.claude.json" >/dev/null 2>&1; then
-      if jq -e '.mcpServers.serena | .command == "serena" and .args == ["start-mcp-server", "--context", "dotgen-symbols", "--project-from-cwd"]' "$HOME/.claude.json" >/dev/null 2>&1; then
-        return 0
-      fi
-      claude mcp remove serena -s user
-    fi
-    claude mcp add serena -s user -- serena start-mcp-server --context dotgen-symbols --project-from-cwd
-  }
-  install_config_dir "$DIR/config/claude" "$HOME/.claude" "claude" "settings.json"
-  install_json_patch "$DIR/config/managed-settings/claude.json" "$HOME/.claude/settings.json" 0600
-  _install_serena
-  _register_serena_mcp
-); then
-  component_end "claude_code" 0
-else
-  _rc=$?; component_end "claude_code" "$_rc"; exit "$_rc"
-fi
-
 # --- gh ---
 component_begin "gh"
 if (
@@ -655,10 +612,53 @@ else
   _rc=$?; component_end "node_fnm" "$_rc"; exit "$_rc"
 fi
 
+# --- claude_code ---
+component_begin "claude_code"
+if (
+  set -e
+  export PATH="$HOME/.local/bin:$PATH"
+  install_script claude https://claude.ai/install.sh
+  install_config_dir "$DIR/config/claude" "$HOME/.claude" "claude" "settings.json"
+  install_json_patch "$DIR/config/managed-settings/claude.json" "$HOME/.claude/settings.json" 0600
+  install_npm_global --prefix "$HOME/.local" pyright typescript-language-server typescript
+  if ! claude plugin marketplace list --json | jq -e 'any(.[]; .name == "claude-plugins-official")' >/dev/null; then
+    claude plugin marketplace add anthropics/claude-plugins-official
+  fi
+  for plugin in gopls-lsp pyright-lsp typescript-lsp; do
+    claude plugin install "$plugin@claude-plugins-official" --scope user
+    if jq -e --arg plugin "$plugin@claude-plugins-official" '.enabledPlugins[$plugin] == false' "$HOME/.claude/settings.json" >/dev/null; then
+      claude plugin enable "$plugin@claude-plugins-official" --scope user
+    fi
+  done
+  if [ -f "$HOME/.claude.json" ] && jq -e '.mcpServers.serena // empty' "$HOME/.claude.json" >/dev/null; then
+    claude mcp remove serena -s user
+  fi
+); then
+  component_end "claude_code" 0
+else
+  _rc=$?; component_end "claude_code" "$_rc"; exit "$_rc"
+fi
+
 # --- codex ---
 component_begin "codex"
 if (
   set -e
+  _install_serena() {
+    local uv_bin
+    uv_bin="$(command -v uv 2>/dev/null || echo "$HOME/.local/bin/uv")"
+    if [ ! -x "$uv_bin" ]; then
+      error "_install_serena: uv not found"
+      return 1
+    fi
+    "$uv_bin" tool install --python 3.13 --upgrade --refresh-package serena-agent --from https://github.com/oraios/serena/archive/refs/heads/main.tar.gz serena-agent
+    local serena_home="${SERENA_HOME:-$HOME/.serena}"
+    if [ ! -f "$serena_home/serena_config.yml" ]; then
+      serena init
+    fi
+    install_config "$DIR/config/serena/serena-symbols.yml" "$serena_home/contexts/dotgen-symbols.yml"
+    "$uv_bin" run --no-project --python 3.13 --with ruamel.yaml==0.18.14 python "$DIR/config/serena/configure_serena.py"
+  }
+  _install_serena
   install_npm_global @openai/codex
   install_config_dir "$DIR/config/codex/skills" "$HOME/.agents/skills" "codex-skills"
   uv run --no-project --python 3.12 --with tomlkit==0.15.3 python "$DIR/config/codex/merge-settings.py" "$DIR/config/managed-settings/codex.json" "${CODEX_HOME:-$HOME/.codex}/config.toml"
