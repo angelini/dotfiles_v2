@@ -70,6 +70,16 @@ if (
     download_bin_sha256 yq "https://github.com/mikefarah/yq/releases/download/v4.54.1/yq_darwin_${arch}" "$checksum" "v4.54.1" --version
   }
   _install_yq
+  _install_ast_grep() {
+    local arch checksum
+    case "$(detect_arch)" in
+      x86_64) arch=x86_64; checksum=ac58607739258f84bcfa3ca1dac5cfff91f264135a9ade70893f4d2bae826ff3 ;;
+      aarch64|arm64) arch=aarch64; checksum=84f40ecf1732d4c3adf62a1a5e4b4d02f825f05cf82acdfcd71a85e7100fea2c ;;
+      *) error "unsupported arch for ast-grep: $(detect_arch)"; return 1 ;;
+    esac
+    download_zip_bin_sha256 ast-grep "https://github.com/ast-grep/ast-grep/releases/download/0.51.4/app-${arch}-apple-darwin.zip" "$checksum" ast-grep "0.51.4" --version
+  }
+  _install_ast_grep
 ); then
   component_end "core_utils" 0
 else
@@ -514,6 +524,7 @@ if (
   }
   _install_serena
   install_npm_global @openai/codex
+  install_config "$DIR/config/codex/AGENTS.md" "${CODEX_HOME:-$HOME/.codex}/AGENTS.md"
   install_config_dir "$DIR/config/codex/skills" "$HOME/.agents/skills" "codex-skills"
   uv run --no-project --python 3.12 --with tomlkit==0.15.3 python "$DIR/config/codex/merge-settings.py" "$DIR/config/managed-settings/codex.json" "${CODEX_HOME:-$HOME/.codex}/config.toml"
 ); then

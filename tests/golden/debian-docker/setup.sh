@@ -38,7 +38,7 @@ upgrade_packages
 component_begin "core_utils"
 if (
   set -e
-  install_packages git git-delta just jq fzf ripgrep rclone fd-find eza bat tree vim htop btop cloc gnupg2 bash-completion bsdmainutils protobuf-compiler
+  install_packages git git-delta just jq fzf ripgrep rclone fd-find eza bat tree unzip vim htop btop cloc gnupg2 bash-completion bsdmainutils protobuf-compiler
   _install_yq() {
     local arch checksum
     case "$(detect_arch)" in
@@ -49,6 +49,16 @@ if (
     download_bin_sha256 yq "https://github.com/mikefarah/yq/releases/download/v4.54.1/yq_linux_${arch}" "$checksum" "v4.54.1" --version
   }
   _install_yq
+  _install_ast_grep() {
+    local arch checksum
+    case "$(detect_arch)" in
+      x86_64) arch=x86_64; checksum=10a99323a6318be293dcbc3e4b796a51594153251e0731befe07d6242044b88a ;;
+      aarch64|arm64) arch=aarch64; checksum=dd80e9d76ba86a3e4fe038eeaeec1d97392d29db158a69cd1dc2d5e0768d9c48 ;;
+      *) error "unsupported arch for ast-grep: $(detect_arch)"; return 1 ;;
+    esac
+    download_zip_bin_sha256 ast-grep "https://github.com/ast-grep/ast-grep/releases/download/0.51.4/app-${arch}-unknown-linux-musl.zip" "$checksum" ast-grep "0.51.4" --version
+  }
+  _install_ast_grep
   if bin_exists fdfind && ! bin_exists fd; then
     link_file "$(command -v fdfind)" "$HOME/bin/fd"
   fi

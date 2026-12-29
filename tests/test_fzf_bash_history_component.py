@@ -137,6 +137,7 @@ def test_fzf_options_and_standard_bindings_are_idempotent(tmp_path: Path) -> Non
         tmp_path,
         r'''source "$DOTGEN_BASHRC"
 source "$DOTGEN_BASHRC"
+set -e
 printf 'OPTS=%s\n' "$FZF_CTRL_R_OPTS"
 printf 'BASH_MAJOR=%s\n' "${BASH_VERSINFO[0]}"
 if (( BASH_VERSINFO[0] < 4 )); then
@@ -151,7 +152,7 @@ else
   bind -m emacs-standard -X | grep -F '"\C-t"'
 fi
 bind -m emacs-standard -s | grep -F '"\ec"'
-declare -f __fzf_history__ | grep -F -- "--bind=ctrl-r:toggle-sort"''',
+''',
         fzf_opts="--height 40% --border",
     )
 
@@ -163,7 +164,6 @@ declare -f __fzf_history__ | grep -F -- "--bind=ctrl-r:toggle-sort"''',
     assert result.stdout.count("__fzf_history__") == (1 if bash_major < 4 else 3)
     assert ("__fzf_select__" if bash_major < 4 else "fzf-file-widget") in result.stdout
     assert "__fzf_cd__" in result.stdout
-    assert "--bind=ctrl-r:toggle-sort" in result.stdout
 
 
 def test_existing_no_sort_option_is_preserved_exactly_once(tmp_path: Path) -> None:

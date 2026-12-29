@@ -16,7 +16,7 @@ SCRIPT = Path(__file__).parents[1] / "src/dotgen/resources/merge_codex_settings.
 
 
 @pytest.mark.parametrize("env_name", ["macos", "debian", "cachyos"])
-def test_codex_bundle_installs_and_updates_skills(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, env_name: str) -> None:
+def test_codex_bundle_installs_and_updates_instructions_and_skills(monkeypatch: pytest.MonkeyPatch, tmp_path: Path, env_name: str) -> None:
     root = tmp_path.resolve()
     source = root / "agent-config"
     settings = source / "settings" / "codex.managed.json"
@@ -25,6 +25,8 @@ def test_codex_bundle_installs_and_updates_skills(monkeypatch: pytest.MonkeyPatc
     settings.write_text(json.dumps(managed))
     skill = source / "codex" / "skills" / "fixture-skill"
     skill.mkdir(parents=True)
+    instructions = source / "codex" / "AGENTS.md"
+    instructions.write_text("fixture instructions\n")
     (skill / "SKILL.md").write_text("fixture skill\n")
     helper = skill / "scripts" / "helper.sh"
     helper.parent.mkdir()
@@ -47,19 +49,23 @@ def test_codex_bundle_installs_and_updates_skills(monkeypatch: pytest.MonkeyPatc
     local_skill = live / "local" / "SKILL.md"
     local_skill.parent.mkdir(parents=True)
     local_skill.write_text("keep local skill\n")
-    install = next(line for line in Codex().render(env).setup.splitlines() if line.startswith("install_config_dir "))
-    command = 'set -euo pipefail\nsource "$DIR/os_shim.sh"\n' + install
-    process_env = {**os.environ, "HOME": str(home), "DIR": str(bundle), "XDG_STATE_HOME": str(root / "state")}
+    install = [line for line in Codex().render(env).setup.splitlines() if line.startswith(("install_config ", "install_config_dir "))]
+    command = 'set -euo pipefail\nsource "$DIR/os_shim.sh"\n' + "\n".join(install)
+    codex_home = home / "codex-config"
+    process_env = {**os.environ, "HOME": str(home), "CODEX_HOME": str(codex_home), "DIR": str(bundle), "XDG_STATE_HOME": str(root / "state")}
     for _ in range(2):
         subprocess.run(["bash", "-c", command], env=process_env, check=True, capture_output=True, text=True)
+        assert (codex_home / "AGENTS.md").read_text() == "fixture instructions\n"
         assert (live / "fixture-skill" / "SKILL.md").read_text() == "fixture skill\n"
         assert (live / "fixture-skill" / "scripts" / "helper.sh").stat().st_mode & 0o111
         assert local_skill.read_text() == "keep local skill\n"
         assert not (live / "supacode-cli").exists()
     (skill / "SKILL.md").write_text("updated skill\n")
+    instructions.write_text("updated instructions\n")
     helper.unlink()
     build_env(env, bundle)
     subprocess.run(["bash", "-c", command], env=process_env, check=True, capture_output=True, text=True)
+    assert (codex_home / "AGENTS.md").read_text() == "updated instructions\n"
     assert (live / "fixture-skill" / "SKILL.md").read_text() == "updated skill\n"
     assert not (live / "fixture-skill" / "scripts" / "helper.sh").exists()
     assert local_skill.read_text() == "keep local skill\n"

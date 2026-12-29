@@ -36,7 +36,7 @@ class ClaudeCode:
         return Fragment(
             setup=_SETUP,
             configs=(
-                ConfigFile(dest="managed-settings/claude.json", content=managed_settings("claude"), mode=0o600),
+                ConfigFile(dest="managed-settings/claude.json", content=managed_settings("claude", target_os=env.os), mode=0o600),
             ),
             vendors=(
                 VendorDir(

@@ -159,6 +159,8 @@ def test_agent_config_rendered_overlay_contract(built_root: Path) -> None:
         pi_managed_patch = config / "managed-settings" / "pi.json"
         assert pi_managed_patch.is_file()
         assert pi_managed_patch.stat().st_mode & 0o777 == 0o600
+        bash_path = "/opt/homebrew/bin/bash" if env_name == "macos" else None
+        assert json.loads(pi_managed_patch.read_text()).get("shellPath") == bash_path
         assert "  managed-settings/pi.json" in manifest
         assert "  pi/agent/settings.json" not in manifest
         assert (config / "pi" / "agent" / "AGENTS.md").is_file()
@@ -214,6 +216,7 @@ def test_agent_config_rendered_overlay_contract(built_root: Path) -> None:
             managed_patch = config / "managed-settings" / "claude.json"
             assert managed_patch.is_file()
             assert managed_patch.stat().st_mode & 0o777 == 0o600
+            assert json.loads(managed_patch.read_text()).get("env", {}).get("CLAUDE_CODE_SHELL") == bash_path
             assert (config / "claude" / "CLAUDE.md").is_file()
             for path in ("agents", "commands", "hooks", "skills"):
                 assert (config / "claude" / path).is_dir()
@@ -266,6 +269,7 @@ install_json_patch {shlex.quote(str(bundle / "config" / "managed-settings" / "cl
     assert first.returncode == 0, first.stderr
     assert json.loads(settings.read_text()) == {
         "model": "fixture-model",
+        "env": {"CLAUDE_CODE_SHELL": "/opt/homebrew/bin/bash"},
         "permissions": {"allow": ["local"], "deny": ["fixture-tool"]},
         "unmanaged": "keep",
     }
@@ -335,6 +339,7 @@ install_json_patch {shlex.quote(str(bundle / "config" / "managed-settings" / "pi
         "defaultModel": "fixture-model",
         "packages": ["npm:fixture-extension"],
         "lastChangelogVersion": "0.82.1",
+        "shellPath": "/opt/homebrew/bin/bash",
         "unmanaged": "keep",
     }
     assert settings.stat().st_mode & 0o777 == 0o600

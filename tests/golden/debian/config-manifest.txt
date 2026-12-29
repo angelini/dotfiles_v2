@@ -9,6 +9,7 @@
 0644  501f47e1e08231a8aa176271453c3dab4e30481970e576eb797d3c2b10e330bd  codex/merge-settings.py
 0644  652902c9456e1e944fb6f55091afba7f3b31dee60339e8bed84aac0a291ea448  zed-host-bridge/sshd.conf
 0644  76a246010494bbfc06de685273b00f9da01dafdf9085b7fa8c549e33c477ad39  helix/config.toml
+0644  7f144f0aadb4286cf715bee57f6fd82517c337ca82dd606b485101f7a12c152c  codex/AGENTS.md
 0644  a62ded06e54c0bfce18ee0bf022b20efb6c05ee3e30d426da2cc9b9a00abeed2  bash/bash_profile
 0644  b1ec2f0de53f834da02d89c5a709c09f1bce049ddc3aefbd471bfcf4abbd065a  starship/starship.toml
 0644  b9d66de68cfba9bee9443a727a0b95bb9cc76e7f0d4fea2cadc36a6776839368  serena/configure_serena.py

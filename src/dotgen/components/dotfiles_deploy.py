@@ -9,7 +9,12 @@ _BASH_PROFILE = '[ -r "$HOME/.bashrc" ] && source "$HOME/.bashrc"\n'
 _BASH_PROFILES = {
     OS.CACHYOS: _BASH_PROFILE,
     OS.DEBIAN: _BASH_PROFILE,
-    OS.MACOS: 'export LANG="${LANG:-en_US.UTF-8}"\n' + _BASH_PROFILE,
+    OS.MACOS: """\
+export LANG="${LANG:-en_US.UTF-8}"
+if [ -x /opt/homebrew/bin/bash ]; then
+  export PATH="/opt/homebrew/bin:$PATH"
+fi
+""" + _BASH_PROFILE,
 }
 _PRIVATE_ALIAS_OVERLAY = '[ -r "${XDG_CONFIG_HOME:-$HOME/.config}/dotgen/private-aliases.sh" ] && source "${XDG_CONFIG_HOME:-$HOME/.config}/dotgen/private-aliases.sh"\n'
 

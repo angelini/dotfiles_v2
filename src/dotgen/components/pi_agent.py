@@ -528,7 +528,7 @@ class PiAgent:
 
     def render(self, env: Environment) -> Fragment:
         configs = [
-            ConfigFile(dest="managed-settings/pi.json", content=managed_settings("pi"), mode=0o600),
+            ConfigFile(dest="managed-settings/pi.json", content=managed_settings("pi", target_os=env.os), mode=0o600),
             ConfigFile(dest="pi/agent/models.json", content=pi_models(), mode=0o600),
             ConfigFile(dest="pi/agent/web-search.json", content=_WEB_SEARCH_JSON),
             ConfigFile(dest="pi/sandbox/pi-sandbox.sh", content=_PI_SANDBOX_SH, mode=0o755),

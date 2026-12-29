@@ -896,7 +896,11 @@ def test_claude_code_settings() -> None:
     assert {config.dest for config in frag.configs} == {"managed-settings/claude.json"}
     cfg = frag.configs[0]
     assert cfg.mode == 0o600
-    assert json.loads(cfg.content) == {"model": "fixture-model", "permissions": {"deny": ["fixture-tool"]}}
+    assert json.loads(cfg.content) == {
+        "model": "fixture-model",
+        "permissions": {"deny": ["fixture-tool"]},
+        "env": {"CLAUDE_CODE_SHELL": "/opt/homebrew/bin/bash"},
+    }
 
 
 def test_claude_code_setup_installs_native_lsp_plugins() -> None:
@@ -1512,7 +1516,7 @@ def test_pi_agent_setup() -> None:
     assert "CONTEXT7_API_KEY" in frag.secrets
     settings = next(cf for cf in frag.configs if cf.dest == "managed-settings/pi.json")
     assert settings.mode == 0o600
-    assert json.loads(settings.content) == {"defaultModel": "fixture-model", "packages": ["npm:fixture-extension"]}
+    assert json.loads(settings.content) == {"defaultModel": "fixture-model", "packages": ["npm:fixture-extension"], "shellPath": "/opt/homebrew/bin/bash"}
     assert "install_npm_global ~/repos/pi-angelini" not in frag.setup
     assert 'install_config_dir "$DIR/config/pi-angelini" "$HOME/repos/pi-angelini"' in frag.setup
     dests = {cf.dest for cf in frag.configs}
