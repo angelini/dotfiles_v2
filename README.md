@@ -423,6 +423,25 @@ Each checkout selects its own language servers in `.serena/project.yml` or `.ser
 
 ### Kenn-managed agent integrations
 
+Full profiles configure Kenn and Rex after installing the coding agents. Each integration runs only when its CLI is on the setup script's PATH. Install the Kenn apps and Rex separately, then rerun setup to connect them.
+
+Dotgen runs `kenn setup agents claude-code codex --hooks` to connect installed Kenn apps, and `rex skill setup --agent claude --agent codex --agent pi` to install Rex's skills and supported hooks. The Debian Docker profile skips this step.
+
 Kenn manages user-scoped MCP registrations for Agentsview, Kata, Roborev, Msgvault, Docbank, and Kenn Forge in Codex and Claude Code. It also manages hooks from Agentsview, Kata, Roborev, and Kenn Forge, plus Codex hook trust records for those hooks. Kenn installs skills from Agentsview, Msgvault, and Roborev for both clients and the Agentsview conversation search agent for Claude Code.
 
-Re-running dotgen preserves these Kenn-managed entries and files. Dotgen manages its own settings, hooks, and installed files, including the Codex Serena registration and startup hook.
+Kenn maintains these entries and files when dotgen reruns its installer. Dotgen manages its own settings, hooks, and installed files, including the Codex Serena registration and startup hook.
+
+### Rex-managed agent integrations
+
+`rex skill setup` owns these user-scoped files and hook entries:
+
+| Path | Rex-managed content |
+| --- | --- |
+| `~/.claude/skills/rex/SKILL.md` | Claude Code skill |
+| `~/.agents/skills/rex/SKILL.md` | Shared skill for Codex, Pi, and OpenCode |
+| `~/.claude/settings.json` | Rex `SessionStart` hook |
+| `${CODEX_HOME:-$HOME/.codex}/hooks.json` | Rex `SessionStart` hook |
+
+Rex respects `CLAUDE_CONFIG_DIR` for the Claude paths. Codex owns approval of the Rex hook through `/hooks`. Pi and OpenCode receive the shared skill only.
+
+Keep the Rex skill files out of the dotgen overlays and leave the Rex hook entries to its installer. The overlays preserve unmanaged skill files, the Claude settings patch leaves the hook keys intact, and Serena's hook setup preserves other startup commands. Rex application configuration, including `~/.config/rex/init.lua`, lives outside these overlays. Run `rex skill status` to check the installed skills and hooks.

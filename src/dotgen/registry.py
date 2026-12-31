@@ -1,4 +1,5 @@
 from dotgen.component import Component
+from dotgen.components.agent_integrations import AgentIntegrations
 from dotgen.components.atlas import Atlas
 from dotgen.components.aws import Aws
 from dotgen.components.bash_base import BashBase
@@ -69,6 +70,7 @@ _CORE_CLI: tuple[Component, ...] = (
     Codex(),
     Steps(),
     PiAgent(),
+    AgentIntegrations(),
     Postgres(),
     GoLang(),
     Gcloud(),
@@ -89,6 +91,7 @@ _DEBIAN_FULL: tuple[Component, ...] = (Docker(),)
 _MACOS_GUI: tuple[Component, ...] = (Ghostty(), Zed(), OrbStack())
 
 _DOCKER_SKIP = {
+    "agent_integrations",
     "crane",
     "fonts",
     "git_signing",

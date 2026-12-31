@@ -624,6 +624,26 @@ else
   _rc=$?; component_end "pi_agent" "$_rc"; exit "$_rc"
 fi
 
+# --- agent_integrations ---
+component_begin "agent_integrations"
+if (
+  set -e
+  if command -v kenn >/dev/null 2>&1; then
+    kenn setup agents claude-code codex --hooks || exit $?
+  else
+    log "Skipping Kenn agent integrations (kenn is not installed)"
+  fi
+  if command -v rex >/dev/null 2>&1; then
+    rex skill setup --agent claude --agent codex --agent pi || exit $?
+  else
+    log "Skipping Rex agent integrations (rex is not installed)"
+  fi
+); then
+  component_end "agent_integrations" 0
+else
+  _rc=$?; component_end "agent_integrations" "$_rc"; exit "$_rc"
+fi
+
 # --- postgres ---
 component_begin "postgres"
 if (

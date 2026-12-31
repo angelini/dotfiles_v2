@@ -1031,6 +1031,7 @@ def test_cachyos_core_profile_is_explicit_ordered_and_renderable() -> None:
         "codex",
         "steps",
         "pi_agent",
+        "agent_integrations",
         "postgres",
         "go_lang",
         "gcloud",
