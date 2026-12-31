@@ -18,13 +18,13 @@ case ";${PROMPT_COMMAND:-};" in
   *) PROMPT_COMMAND="set_win_title${PROMPT_COMMAND:+;${PROMPT_COMMAND}}" ;;
 esac
 
-checkpoint() {
-  local script="$HOME/.agents/skills/checkpoint/scripts/checkpoint.py"
+workstream() {
+  local script="$HOME/.agents/skills/workstream/scripts/workstream.py"
   if [ ! -r "$script" ]; then
-    script="$HOME/.claude/skills/checkpoint/scripts/checkpoint.py"
+    script="$HOME/.claude/skills/workstream/scripts/workstream.py"
   fi
   if [ ! -r "$script" ]; then
-    printf '%s\n' "checkpoint: install the checkpoint skill for Codex or Claude Code" >&2
+    printf '%s\n' "workstream: install the workstream skill for Codex or Claude Code" >&2
     return 1
   fi
   uv run --no-project --script "$script" "$@"
