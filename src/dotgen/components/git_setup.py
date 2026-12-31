@@ -50,6 +50,9 @@ node_modules/
 .pi-subagents/
 .deploy-guard/
 **/.claude/settings.local.json
+/.kata.toml
+/.kata.local.toml
+/.roborev/
 """
 
 _SETUP = """\
