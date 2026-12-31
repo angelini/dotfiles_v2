@@ -420,3 +420,9 @@ Full profiles install the official `gopls-lsp`, `pyright-lsp`, and `typescript-l
 The Codex component installs Serena from upstream `main` with Python 3.13, deploys the [symbol tools context](src/dotgen/resources/serena-symbols.yml), and configures the tools interface. It merges the MCP registration from `agent_config/settings/codex.managed.json` and the conditional startup and resume hook. The installer also removes the retired Claude reminder hook.
 
 Each checkout selects its own language servers in `.serena/project.yml` or `.serena/project.local.yml`. For Limrun, include `go`, `python`, and `typescript` in `language_servers`. These files stay local to the checkout.
+
+### Kenn-managed agent integrations
+
+Kenn manages user-scoped MCP registrations for Agentsview, Kata, Roborev, Msgvault, Docbank, and Kenn Forge in Codex and Claude Code. It also manages hooks from Agentsview, Kata, Roborev, and Kenn Forge, plus Codex hook trust records for those hooks. Kenn installs skills from Agentsview, Msgvault, and Roborev for both clients and the Agentsview conversation search agent for Claude Code.
+
+Re-running dotgen preserves these Kenn-managed entries and files. Dotgen manages its own settings, hooks, and installed files, including the Codex Serena registration and startup hook.
