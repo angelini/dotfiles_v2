@@ -445,3 +445,20 @@ Kenn maintains these entries and files when dotgen reruns its installer. Dotgen 
 Rex respects `CLAUDE_CONFIG_DIR` for the Claude paths. Codex owns approval of the Rex hook through `/hooks`. Pi and OpenCode receive the shared skill only.
 
 Keep the Rex skill files out of the dotgen overlays and leave the Rex hook entries to its installer. The overlays preserve unmanaged skill files, the Claude settings patch leaves the hook keys intact, and Serena's hook setup preserves other startup commands. Rex application configuration, including `~/.config/rex/init.lua`, lives outside these overlays. Run `rex skill status` to check the installed skills and hooks.
+
+To enable **Open Kata Workstream…**, add the following to your Rex `init.lua`
+and run `rex config reload`.
+
+```lua
+dofile(os.getenv("HOME") .. "/repos/dotfiles_v2/rex/kata-workstream.lua")
+```
+
+In the command palette (⌘⇧P on macOS), enter a short issue ID such as `abcd`.
+The action takes the first match in Kata's project order. Use a qualified
+reference such as `Dev Env#abcd` to select a specific project. The issue or its parent needs one linked local workstream
+with a saved handoff. The action switches to its existing tab across sessions
+on the connected Rex server regardless of which agent is running. If no tab is running, it offers
+Claude Code or Codex and opens your choice in the primary checkout under `~/repos` with a prompt
+to resume and bind the workstream. Archived workstreams must be restored first.
+Tab titles show the workstream and agent. Issue-to-tab associations live in
+`.rex-tabs.json` under the local workstream state directory.
