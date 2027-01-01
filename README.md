@@ -453,9 +453,10 @@ and run `rex config reload`.
 dofile(os.getenv("HOME") .. "/repos/dotfiles_v2/rex/kata-workstream.lua")
 ```
 
-In the command palette (⌘⇧P on macOS), enter a Kata reference such as `Dev Env#abcd`.
-A short ID such as `abcd` also works when it identifies a single issue across projects.
-The issue or its parent needs one linked local workstream
+Install the current workstream skill for Rex to use its lookup. In the command
+palette (⌘⇧P on macOS), enter a Kata reference such as `Dev Env#abcd` or a Limrun
+Linear ID such as `LIM-1253`. A short Kata ID such as `abcd` also works when it
+identifies a single issue across projects. The top-level Kata parent needs one linked local workstream
 with a saved handoff. The action switches to its existing tab across sessions
 on the connected Rex server regardless of which agent is running. If no tab is running, it offers
 Claude Code or Codex and opens your choice in the primary checkout under `~/repos` with a prompt

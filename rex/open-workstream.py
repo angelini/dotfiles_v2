@@ -1,6 +1,5 @@
 """Open an existing Kata-linked workstream in the selected Rex session."""
 
-from concurrent.futures import ThreadPoolExecutor
 import fcntl
 import json
 import os
@@ -11,40 +10,17 @@ import subprocess
 import sys
 
 
-def command(*args, missing_ok=False):
+def command(*args, timeout=6):
     home = Path.home()
     rex_bin = home / (
         "Library/Application Support/com.superlogical.rex/RexServer/Versions/"
         "Current/Rex Server.app/Contents/MacOS"
     )
     path = os.pathsep.join([os.environ.get("PATH", os.defpath), str(home / ".local/bin"), str(rex_bin)])
-    result = subprocess.run(args, capture_output=True, text=True, timeout=6, env={**os.environ, "PATH": path})
-    if missing_ok and result.returncode == 4:
-        return None
+    result = subprocess.run(args, capture_output=True, text=True, timeout=timeout, env={**os.environ, "PATH": path})
     if result.returncode:
         raise ValueError(result.stderr.strip() or f"{args[0]} failed")
     return result.stdout
-
-
-def resolve_issue(ref):
-    if "#" in ref:
-        return ref, json.loads(command("kata", "show", "--json", "--", ref))
-    projects = json.loads(command("kata", "projects", "list", "--json"))["projects"]
-    refs = [f"{project['name']}#{ref}" for project in projects]
-
-    def lookup(qualified):
-        result = command("kata", "show", "--json", "--", qualified, missing_ok=True)
-        return qualified, result
-
-    with ThreadPoolExecutor() as pool:
-        matches = [(qualified, result) for qualified, result in pool.map(lookup, refs) if result]
-    if not matches:
-        raise ValueError(f"No Kata issue found for {ref}.")
-    if len(matches) != 1:
-        choices = ", ".join(qualified for qualified, _ in matches)
-        raise ValueError(f"Use a qualified Kata reference: {choices}.")
-    qualified, result = matches[0]
-    return qualified, json.loads(result)
 
 
 def open_workstream(session, ref, agent):
@@ -53,28 +29,21 @@ def open_workstream(session, ref, agent):
     ref = ref.strip()
     if not ref:
         raise ValueError("Enter a Kata issue reference.")
-    ref, issue = resolve_issue(ref)
-    uid = issue["issue"]["uid"]
-    parent = next(
-        (link["to"]["uid"] for link in issue["links"] or []
-         if link["type"] == "parent" and link["from"]["uid"] == uid),
-        uid,
-    )
-    home = Path(os.environ.get("WORKSTREAM_HOME", "~/workstreams")).expanduser()
-    matches = set()
-    for base in (home, home / ".state"):
-        for association in base.glob("*/*/kata.json"):
-            if association.parent.parent.name.startswith("."):
-                continue
-            if json.loads(association.read_text())["uid"] in (uid, parent):
-                matches.add(home / association.parent.parent.name / association.parent.name)
-    if len(matches) != 1:
-        raise ValueError(f"Expected one local workstream linked to {ref}; found {len(matches)}.")
-    directory = matches.pop()
-    if (directory / ".archived").exists():
-        raise ValueError(f"{directory.name} is archived. Restore it before opening it in Rex.")
-    if not (directory / "current.md").is_file():
-        raise ValueError(f"No saved handoff in {directory}.")
+    home = Path(os.environ.get("WORKSTREAM_HOME", "~/workstreams")).expanduser().resolve()
+    skill = Path.home() / ".agents/skills/workstream/scripts/workstream.py"
+    if not skill.is_file():
+        skill = Path.home() / ".claude/skills/workstream/scripts/workstream.py"
+    if not skill.is_file():
+        raise ValueError("Install the workstream skill before opening it in Rex.")
+    match = json.loads(command(sys.executable, str(skill), "--state-dir", str(home),
+                               "find", "--", ref, timeout=15))
+    parent = match["parent_uid"]
+    issue_uids = {parent, *match["issue_uids"]}
+    if match["handoff"] == "archived":
+        raise ValueError(f"{match['workstream']} is archived. Restore it before opening it in Rex.")
+    if match["handoff"] == "missing":
+        raise ValueError(f"No saved handoff linked to {match['parent']}.")
+    directory = Path(match["directory"])
     project = Path.home() / "repos" / directory.parent.name
     if not project.is_dir():
         raise ValueError(f"Primary checkout not found: {project}")
@@ -83,11 +52,11 @@ def open_workstream(session, ref, agent):
     label = f"{directory.name} · {agent}"
     legacy_labels = {
         f"{directory.name} · {client} [{issue_uid}]": f"{directory.name} · {client}"
-        for issue_uid in {uid, parent}
+        for issue_uid in issue_uids
         for client in ("codex", "claude")
     }
     legacy_labels.update({f"{directory.name} [{issue_uid}]": f"{directory.name} · codex"
-                          for issue_uid in {uid, parent}})
+                          for issue_uid in issue_uids})
     with (home / ".rex-open.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         registry = home / ".rex-tabs.json"
@@ -102,7 +71,7 @@ def open_workstream(session, ref, agent):
                 pending.replace(registry)
             return target
 
-        remembered = {tabs[entry]["window_id"] for entry in (key, parent, uid) if entry in tabs}
+        remembered = {tabs[entry]["window_id"] for entry in issue_uids | {key} if entry in tabs}
         sessions = json.loads(command("rex", "ls", "--json"))["sessions"]
         for target in [session, *(item["session_id"] for item in sessions if item["session_id"] != session)]:
             windows = json.loads(command("rex", "window", "ls", "-s", target, "--json"))
@@ -127,7 +96,7 @@ def open_workstream(session, ref, agent):
         binding = shlex.join(["--project", str(project), "--workstream", directory.name, "resume", "--bind"])
         prompt = (
             f"Use the workstream skill and run its script with {binding}. "
-            f"Gather brief read-only context from the handoff and current Kata issue {ref}. "
+            f"Gather brief read-only context from the handoff and current Kata parent {match['parent']}. "
             "The local chat binding is the only authorized write. Do not edit files, save a handoff, "
             "claim or update issues, or begin implementation. Briefly report the current state, "
             "then wait for my instructions."

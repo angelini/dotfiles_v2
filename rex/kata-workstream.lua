@@ -7,7 +7,7 @@ rex.action{
     if not ctx.session_id then error("Select a Rex session first.", 0) end
     local issue = args.issue or rex.ui.input{
       title = "Open Kata Workstream",
-      placeholder = "abcd or Dev Env#abcd",
+      placeholder = "Dev Env#abcd or LIM-1253",
       confirm = "Open in Rex",
     }
     if issue == nil then return end
