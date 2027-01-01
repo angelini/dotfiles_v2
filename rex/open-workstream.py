@@ -1,13 +1,15 @@
-"""Open an existing Kata-linked workstream in the selected Rex session."""
+"""Open or prepare a Kata workstream in the selected Rex session."""
 
 import fcntl
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import shutil
 import subprocess
 import sys
+from urllib.parse import urlsplit
 
 
 def command(*args, timeout=6):
@@ -23,20 +25,92 @@ def command(*args, timeout=6):
     return result.stdout
 
 
+def launch_agent(session, project, label, agent, prompt):
+    launch = [agent]
+    if agent == "codex":
+        fnm = shutil.which("fnm") or shutil.which(str(Path.home() / ".local/share/fnm/fnm"))
+        if fnm:
+            launch = [fnm, "exec", "--using", "default", agent]
+    elif agent == "claude":
+        claude = shutil.which(agent) or shutil.which(str(Path.home() / ".local/bin/claude"))
+        if not claude:
+            raise ValueError("Claude Code executable not found.")
+        launch = [claude]
+    else:
+        raise ValueError("Choose claude or codex.")
+    created = json.loads(command(
+        "rex", "window", "new", "-s", session, "-c", str(project),
+        "--json", label, "--", *launch, prompt
+    ))
+    return {"session_id": session, "window_id": created["window_id"]}
+
+
+def find_workstream(home, ref):
+    skill = Path.home() / ".agents/skills/workstream/scripts/workstream.py"
+    if not skill.is_file():
+        skill = Path.home() / ".claude/skills/workstream/scripts/workstream.py"
+    if not skill.is_file():
+        raise ValueError("Install the workstream skill before using it in Rex.")
+    return json.loads(command(sys.executable, str(skill), "--state-dir", str(home),
+                              "find", "--", ref, timeout=15))
+
+
+def workstream_home():
+    return Path(os.environ.get("WORKSTREAM_HOME", "~/workstreams")).expanduser().resolve()
+
+
+def track_workstream(session, issue, project="", agent=""):
+    issue = issue.strip()
+    if issue.startswith("https://"):
+        url = urlsplit(issue)
+        parts = url.path.split("/")
+        if url.netloc != "linear.app" or parts[1:3] != ["limrun", "issue"] or len(parts) < 4:
+            raise ValueError("Enter a Limrun Linear issue URL or ID.")
+        issue = parts[3]
+    issue = issue.upper()
+    if not re.fullmatch(r"LIM-[0-9]+", issue):
+        raise ValueError("Enter a Limrun Linear issue URL or ID.")
+    try:
+        match = find_workstream(workstream_home(), issue)
+    except ValueError as error:
+        if str(error) != f"workstream: No Kata issue found for {issue}.":
+            raise
+        match = None
+    if match and match["handoff"] == "archived":
+        raise ValueError(f"{match['workstream']} is archived. Restore it before opening it in Rex.")
+    if match and match["handoff"] == "active":
+        print(json.dumps({"status": "open", "issue": issue, "workstream": match["workstream"]}))
+        return
+
+    linked_repo = match["repository"] if match else None
+    default_project = Path.home() / "repos" / (linked_repo or "limrun")
+    if not project or not agent:
+        print(json.dumps({"status": "setup", "issue": issue, "project": str(default_project)}))
+        return
+    project = Path(command("git", "-C", str(Path(project).expanduser()),
+                           "rev-parse", "--show-toplevel").strip())
+    if linked_repo and project.name != linked_repo:
+        raise ValueError(f"{issue} is linked to the {linked_repo} checkout.")
+    prompt = (
+        f"Use the workstream skill to track Linear issue {issue} in Kata. "
+        f"The selected primary checkout is {shlex.quote(str(project))}. "
+        "Read the Linear ticket and comments, check for existing Kata work, use workstream track "
+        "to set up the parent and initial handoff, and create independently verifiable Kata steps if needed. "
+        "Leave the chat unbound, leave tasks unclaimed, and wait after reporting the workstream and Kata refs."
+    )
+    if match and match["workstream"]:
+        prompt += f" Use the existing workstream slug {shlex.quote(match['workstream'])}."
+    print(json.dumps(launch_agent(session, project, f"Track {issue} · {agent}", agent, prompt)))
+
+
 def open_workstream(session, ref, agent):
     if agent not in ("", "claude", "codex"):
         raise ValueError("Choose claude or codex.")
     ref = ref.strip()
     if not ref:
         raise ValueError("Enter a Kata issue reference.")
-    home = Path(os.environ.get("WORKSTREAM_HOME", "~/workstreams")).expanduser().resolve()
-    skill = Path.home() / ".agents/skills/workstream/scripts/workstream.py"
-    if not skill.is_file():
-        skill = Path.home() / ".claude/skills/workstream/scripts/workstream.py"
-    if not skill.is_file():
-        raise ValueError("Install the workstream skill before opening it in Rex.")
-    match = json.loads(command(sys.executable, str(skill), "--state-dir", str(home),
-                               "find", "--", ref, timeout=15))
+    home = workstream_home()
+    match = find_workstream(home, ref)
     parent = match["parent_uid"]
     issue_uids = {parent, *match["issue_uids"]}
     if match["handoff"] == "archived":
@@ -101,25 +175,15 @@ def open_workstream(session, ref, agent):
             "claim or update issues, or begin implementation. Briefly report the current state, "
             "then wait for my instructions."
         )
-        launch = [agent]
-        if agent == "codex":
-            fnm = shutil.which("fnm") or shutil.which(str(Path.home() / ".local/share/fnm/fnm"))
-            if fnm:
-                launch = [fnm, "exec", "--using", "default", agent]
-        else:
-            claude = shutil.which(agent) or shutil.which(str(Path.home() / ".local/bin/claude"))
-            if not claude:
-                raise ValueError("Claude Code executable not found.")
-            launch = [claude]
-        created = json.loads(command(
-            "rex", "window", "new", "-s", session, "-c", str(project),
-            "--json", label, "--", *launch, prompt
-        ))
+        created = launch_agent(session, project, label, agent, prompt)
         print(json.dumps(remember(session, created["window_id"])))
 
 
 if __name__ == "__main__":
     try:
-        open_workstream(*sys.argv[1:])
+        if sys.argv[1:2] == ["--track"]:
+            track_workstream(*sys.argv[2:])
+        else:
+            open_workstream(*sys.argv[1:])
     except (OSError, ValueError, KeyError, subprocess.TimeoutExpired) as exc:
         sys.exit(str(exc))

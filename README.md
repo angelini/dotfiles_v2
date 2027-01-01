@@ -446,7 +446,7 @@ Rex respects `CLAUDE_CONFIG_DIR` for the Claude paths. Codex owns approval of th
 
 Keep the Rex skill files out of the dotgen overlays and leave the Rex hook entries to its installer. The overlays preserve unmanaged skill files, the Claude settings patch leaves the hook keys intact, and Serena's hook setup preserves other startup commands. Rex application configuration, including `~/.config/rex/init.lua`, lives outside these overlays. Run `rex skill status` to check the installed skills and hooks.
 
-To enable **Open Kata Workstream…**, add the following to your Rex `init.lua`
+To enable the workstream palette actions, add the following to your Rex `init.lua`
 and run `rex config reload`.
 
 ```lua
@@ -454,7 +454,7 @@ dofile(os.getenv("HOME") .. "/repos/dotfiles_v2/rex/kata-workstream.lua")
 ```
 
 Install the current workstream skill for Rex to use its lookup. In the command
-palette (⌘⇧P on macOS), enter a Kata reference such as `Dev Env#abcd` or a Limrun
+palette (⌘⇧P on macOS), use **Open Kata Workstream…** with a Kata reference such as `Dev Env#abcd` or a Limrun
 Linear ID such as `LIM-1253`. A short Kata ID such as `abcd` also works when it
 identifies a single issue across projects. The top-level Kata parent needs one linked local workstream
 with a saved handoff. The action switches to its existing tab across sessions
@@ -464,3 +464,8 @@ to resume and bind the workstream. Archived workstreams must be restored first.
 Tab titles show the workstream and agent. Opening the parent or one of its children
 reuses the workstream's tab. Workstream-to-tab associations live in
 `.rex-tabs.json` under the local workstream state directory.
+
+Use **Track Linear Issue in Kata…** with a Limrun ID or issue URL to prepare new
+work. Choose the primary checkout and agent. The agent reads the ticket, sets up
+the Kata parent and local handoff, and reports the result with tasks ready to
+pick up. If there is already an active handoff, Rex offers to open it.
