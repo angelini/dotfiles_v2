@@ -13,7 +13,10 @@ class AgentIntegrations:
 
     def render(self, env: Environment) -> Fragment:
         return Fragment(
-            setup="""if command -v kenn >/dev/null 2>&1; then
+            setup="""PATH="$HOME/.local/bin:$(printenv PATH)"
+uv tool install --upgrade kwt || exit $?
+kwt config set worktree.basedir "$HOME/repos/.worktrees" || exit $?
+if command -v kenn >/dev/null 2>&1; then
   kenn setup agents claude-code codex --hooks || exit $?
 else
   log "Skipping Kenn agent integrations (kenn is not installed)"

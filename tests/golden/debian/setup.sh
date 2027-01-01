@@ -627,6 +627,9 @@ fi
 component_begin "agent_integrations"
 if (
   set -e
+  PATH="$HOME/.local/bin:$(printenv PATH)"
+  uv tool install --upgrade kwt || exit $?
+  kwt config set worktree.basedir "$HOME/repos/.worktrees" || exit $?
   if command -v kenn >/dev/null 2>&1; then
     kenn setup agents claude-code codex --hooks || exit $?
   else
