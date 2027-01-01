@@ -49,7 +49,7 @@ def test_template_lists_every_referenced_key(built_root: Path, env_name: str) ->
     declared = set(_TEMPLATE_KEY_RE.findall(template_file.read_text()))
 
     # Only verify keys that are actually whitelisted in setup.sh for templates.
-    # Keys used directly as env vars (like EXA_API_KEY) are fine to be in the template
+    # Keys used directly as env vars are fine to be in the template
     # without being in 'referenced' (which tracks template whitelists).
     missing_in_template = referenced - declared
     assert not missing_in_template, f"{env_name}: whitelisted keys missing from template: {missing_in_template}"

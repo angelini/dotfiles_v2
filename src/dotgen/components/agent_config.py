@@ -5,7 +5,7 @@ from typing import Literal, NoReturn, cast
 
 from dotgen.types import OS
 
-ManagedSettingsName = Literal["claude", "pi", "codex"]
+ManagedSettingsName = Literal["claude", "codex"]
 _MACOS_BASH = "/opt/homebrew/bin/bash"
 
 
@@ -31,21 +31,13 @@ def _json_object(path: Path, description: str) -> dict[str, object]:
 
 
 def managed_settings(name: ManagedSettingsName, *, target_os: OS | None = None) -> str:
-    if name not in ("claude", "pi", "codex"):
+    if name not in ("claude", "codex"):
         raise ValueError(f"unsupported managed settings name: {name}")
     path = _agent_config_root() / "settings" / f"{name}.managed.json"
     settings = _json_object(path, "managed settings")
-    if target_os is OS.MACOS:
-        if name == "claude":
-            env = settings.setdefault("env", {})
-            if not isinstance(env, dict):
-                raise ValueError(f"managed settings env must be a JSON object at {path}")
-            env["CLAUDE_CODE_SHELL"] = _MACOS_BASH
-        elif name == "pi":
-            settings["shellPath"] = _MACOS_BASH
+    if target_os is OS.MACOS and name == "claude":
+        env = settings.setdefault("env", {})
+        if not isinstance(env, dict):
+            raise ValueError(f"managed settings env must be a JSON object at {path}")
+        env["CLAUDE_CODE_SHELL"] = _MACOS_BASH
     return json.dumps(settings, indent=2, sort_keys=True) + "\n"
-
-
-def pi_models() -> str:
-    path = _agent_config_root() / "pi" / "agent" / "models.json"
-    return json.dumps(_json_object(path, "Pi models"), indent=2) + "\n"

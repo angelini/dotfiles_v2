@@ -26,7 +26,7 @@ def test_build_env_emits_four_files(tmp_path: Path, env_name: str) -> None:
 
 def test_build_env_removes_stale_output(tmp_path: Path) -> None:
     out = tmp_path / "macos"
-    stale = out / "config" / "pi" / "agent" / "settings.json"
+    stale = out / "config" / "stale.conf"
     stale.parent.mkdir(parents=True)
     stale.write_text("stale\n")
 

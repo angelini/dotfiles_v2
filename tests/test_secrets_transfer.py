@@ -72,12 +72,12 @@ def test_required_secrets_uses_applicable_merged_components() -> None:
         EnvironmentRole.SERVER,
         components=(
             SecretComponent("first", frozenset({"GIT_USER_NAME"})),
-            SecretComponent("direct_runtime", frozenset({"EXA_API_KEY"})),
+            SecretComponent("direct_runtime", frozenset({"KUBE_CONTEXT"})),
             SecretComponent("disabled", frozenset({"AWS_ACCOUNT_ID"}), enabled=False),
         ),
     )
 
-    assert required_secrets(env) == frozenset({"GIT_USER_NAME", "EXA_API_KEY"})
+    assert required_secrets(env) == frozenset({"GIT_USER_NAME", "KUBE_CONTEXT"})
     assert required_secrets(env) != frozenset(all_keys())
 
 

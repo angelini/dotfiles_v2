@@ -19,7 +19,7 @@ else
   log "Skipping Kenn agent integrations (kenn is not installed)"
 fi
 if command -v rex >/dev/null 2>&1; then
-  rex skill setup --agent claude --agent codex --agent pi || exit $?
+  rex skill setup --agent claude --agent codex || exit $?
 else
   log "Skipping Rex agent integrations (rex is not installed)"
 fi

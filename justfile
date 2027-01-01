@@ -15,10 +15,7 @@ package env:
 package-all:
     for e in $(uv run python -m dotgen list-envs); do just package "$e"; done
 
-_install-preflight:
-    @if [ "${DOTGEN_PI_SANDBOX:-}" = 1 ]; then echo "Host installation cannot run inside pi-sandbox. Rerun from a regular terminal or start Pi with pi-unsafe." >&2; exit 2; fi
-
-install env: _install-preflight
+install env:
     bash dist/{{env}}/setup.sh deploy
 
 deploy env target:
@@ -44,20 +41,17 @@ typecheck:
 test:
     uv run pytest
 
-_vm-test-preflight:
-    @if [ "${DOTGEN_PI_SANDBOX:-}" = 1 ]; then echo "VM tests require host virtualization access and cannot run inside pi-sandbox. Rerun from a regular terminal or start Pi with pi-unsafe." >&2; exit 2; fi
-
 # env: debian | debian-docker | macos
-test-vm env="debian": _vm-test-preflight
+test-vm env="debian":
     case "{{env}}" in debian) selector=debian ;; debian-docker) selector=docker ;; macos) selector=macos ;; *) echo "unknown VM environment: {{env}}" >&2; exit 2 ;; esac; uv run pytest tests/test_vm_integration.py -v -m vm -k "$selector"
 
-test-vm-all: _vm-test-preflight
+test-vm-all:
     uv run pytest tests/test_vm_integration.py -v -m vm
 
 clean:
     rm -rf dist
 
 shellcheck:
-    shellcheck -s bash --exclude=SC1090,SC1091 $([ -f docs/cachyos/live-preflight.sh ] && echo docs/cachyos/live-preflight.sh) dist/*/*.sh dist/*/.bashrc dist/debian/config/zed-host-bridge/zed dist/macos/config/zed-host-bridge/serve dist/cachyos/config/zed-host-bridge/serve-linux dist/macos/config/herdr/herd-local dist/macos/config/herdr/herd-remote dist/cachyos/config/herdr/herd-local dist/cachyos/config/herdr/herd-remote
+    shellcheck -s bash --exclude=SC1090,SC1091 $([ -f docs/cachyos/live-preflight.sh ] && echo docs/cachyos/live-preflight.sh) dist/*/*.sh dist/*/.bashrc
 
 ci: lint typecheck test build-all shellcheck

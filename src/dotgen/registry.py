@@ -19,28 +19,24 @@ from dotgen.components.git_setup import GitSetup
 from dotgen.components.git_signing import GitSigning
 from dotgen.components.go_lang import GoLang
 from dotgen.components.helix import Helix
-from dotgen.components.herdr import Herdr
 from dotgen.components.ipmitool import Ipmitool
 from dotgen.components.java import Java
 from dotgen.components.kubectl import Kubectl
 from dotgen.components.marksman import Marksman
 from dotgen.components.node_fnm import NodeFnm
 from dotgen.components.orbstack import OrbStack
-from dotgen.components.pi_agent import PiAgent
 from dotgen.components.postgres import Postgres
 from dotgen.components.python_tools import PythonTools
 from dotgen.components.rust import Rust
 from dotgen.components.shellcheck import Shellcheck
 from dotgen.components.sshpass import Sshpass
 from dotgen.components.starship import Starship
-from dotgen.components.steps import Steps
 from dotgen.components.stripe import Stripe
 from dotgen.components.taplo import Taplo
 from dotgen.components.terraform import Terraform
 from dotgen.components.uv import Uv
 from dotgen.components.xcbeautify import Xcbeautify
 from dotgen.components.zed import Zed
-from dotgen.components.zed_host_bridge import ZedHostBridge
 from dotgen.components.zig import Zig
 from dotgen.components.zoxide import Zoxide
 from dotgen.environment import Environment
@@ -50,7 +46,6 @@ _CORE_CLI: tuple[Component, ...] = (
     BashBase(),
     CoreUtils(),
     FzfBashHistory(),
-    Herdr(),
     Helix(),
     Marksman(),
     Starship(),
@@ -68,8 +63,6 @@ _CORE_CLI: tuple[Component, ...] = (
     NodeFnm(),
     ClaudeCode(),
     Codex(),
-    Steps(),
-    PiAgent(),
     AgentIntegrations(),
     Postgres(),
     GoLang(),
@@ -107,12 +100,11 @@ _DOCKER_SKIP = {
     "codex",
     "postgres",
     "doppler",
-    "herdr",
     "marksman",
 }
 
-# GitSetup depends on Gh. ZedHostBridge depends on NodeFnm and, on workstation receivers, Zed.
-_LAST: tuple[Component, ...] = (ZedHostBridge(), GitSetup(), DotfilesDeploy())
+# GitSetup depends on Gh.
+_LAST: tuple[Component, ...] = (GitSetup(), DotfilesDeploy())
 
 ENVIRONMENTS: dict[str, Environment] = {
     "debian": Environment(
@@ -127,7 +119,7 @@ ENVIRONMENTS: dict[str, Environment] = {
         OS.DEBIAN,
         PkgMgr.APT,
         EnvironmentRole.CONTAINER,
-        components=tuple(c for c in _SHARED if c.name not in _DOCKER_SKIP) + tuple(c for c in _LAST if c.name != "zed_host_bridge"),
+        components=tuple(c for c in _SHARED if c.name not in _DOCKER_SKIP) + _LAST,
     ),
     "macos": Environment(
         "macos",
@@ -141,6 +133,6 @@ ENVIRONMENTS: dict[str, Environment] = {
         OS.CACHYOS,
         PkgMgr.PACMAN,
         EnvironmentRole.WORKSTATION,
-        components=_CORE_CLI + (Fonts(), Ghostty(), Zed(), Docker(), ZedHostBridge(), GitSetup(), DotfilesDeploy()),
+        components=_CORE_CLI + (Fonts(), Ghostty(), Zed(), Docker()) + _LAST,
     ),
 }

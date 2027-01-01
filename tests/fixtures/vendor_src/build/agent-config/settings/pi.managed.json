@@ -1,4 +1,0 @@
-{
-  "defaultModel": "fixture-model",
-  "packages": ["npm:fixture-extension"]
-}

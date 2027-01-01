@@ -100,62 +100,6 @@ else
   _rc=$?; component_end "fzf_bash_history" "$_rc"; exit "$_rc"
 fi
 
-# --- herdr ---
-component_begin "herdr"
-if (
-  set -e
-  _install_herdr() {
-    local arch bun_path checksum plugin_json remote_bin
-    install_package unzip
-    if [ ! -x "$HOME/.bun/bin/bun" ]; then
-      BUN_INSTALL="$HOME/.bun" install_script bun "https://bun.com/install"
-    fi
-    if [ -x "$HOME/.bun/bin/bun" ]; then
-      bun_path="$HOME/.bun/bin"
-    elif bin_exists bun; then
-      bun_path="$(dirname "$(command -v bun)")"
-    else
-      error "Bun installer completed; bun unavailable"
-      return 1
-    fi
-    case "$(detect_arch)" in
-      x86_64) arch=x86_64; checksum=976150a14d490c94b243ea2e1a7eb2dfb67f12e36b182db90936f6728e6aecf4 ;;
-      aarch64|arm64) arch=aarch64; checksum=f55610658e1c2e0d2aaef730b4b2ab885f7f8ba00285ab372bfb14f2e3d5b40d ;;
-      *) error "unsupported arch for Herdr: $(detect_arch)"; return 1 ;;
-    esac
-    download_bin_sha256 herdr "https://github.com/herdrdev/herdr/releases/download/v0.8.2/herdr-linux-${arch}" "$checksum" "0.8.2" --version
-    ensure_dir "$HOME/.local/bin"
-    remote_bin="$HOME/.local/bin/herdr"
-    if [ -d "$remote_bin" ] || { [ -e "$remote_bin" ] && [ ! -f "$remote_bin" ] && [ ! -L "$remote_bin" ]; }; then
-      error "unsafe Herdr remote binary destination: $remote_bin"
-      return 1
-    fi
-    link_file "$HOME/bin/herdr" "$remote_bin"
-    if [ ! -f "$remote_bin" ] || [ ! -x "$remote_bin" ]; then
-      error "failed to publish Herdr remote binary: $remote_bin"
-      return 1
-    fi
-    install_config "$DIR/config/herdr/config.toml" "${XDG_CONFIG_HOME:-$HOME/.config}/herdr/config.toml"
-    plugin_json="$("$remote_bin" plugin list --plugin "herdr.collie" --json)"
-    if ! jq -e '
-      .result.plugins[]
-      | select(
-          .plugin_id == "herdr.collie"
-          and .source.kind == "github"
-          and .source.owner == "AltanS"
-          and .source.repo == "collie"
-        )
-    ' <<<"$plugin_json" >/dev/null; then
-      PATH="$bun_path:$PATH" "$remote_bin" plugin install "AltanS/collie" --yes
-    fi
-  }
-  _install_herdr
-); then
-  component_end "herdr" 0
-else
-  _rc=$?; component_end "herdr" "$_rc"; exit "$_rc"
-fi
-
 # --- helix ---
 component_begin "helix"
 if (
@@ -679,98 +623,6 @@ else
   _rc=$?; component_end "codex" "$_rc"; exit "$_rc"
 fi
 
-# --- steps ---
-component_begin "steps"
-if (
-  set -e
-  uv_bin="$(command -v uv 2>/dev/null || echo "$HOME/.local/bin/uv")"
-  if [ ! -x "$uv_bin" ]; then
-    error "steps: uv not found"
-    exit 1
-  fi
-  if ! bin_exists npm; then
-    fnm_bin="$HOME/.local/share/fnm/fnm"
-    if [ -x "$fnm_bin" ]; then
-      eval "$("$fnm_bin" env --shell bash)"
-    fi
-  fi
-  if ! bin_exists npm; then
-    error "steps: npm unavailable; node_fnm must run before Steps installation"
-    exit 1
-  fi
-  install_config_dir "$DIR/config/steps" "$HOME/.local/share/steps" "steps"
-  (
-    cd "$HOME/.local/share/steps"
-    npm ci --omit=dev --ignore-scripts --no-audit --no-fund
-  )
-  "$uv_bin" tool install --reinstall "$HOME/.local/share/steps"
-); then
-  component_end "steps" 0
-else
-  _rc=$?; component_end "steps" "$_rc"; exit "$_rc"
-fi
-
-# --- pi_agent ---
-component_begin "pi_agent"
-if (
-  set -e
-  install_package bubblewrap
-  install_npm_global @earendil-works/pi-server @earendil-works/pi-client typescript typescript-language-server
-  pi_installer_url=https://pi.dev/install.sh
-  ensure_dir "$HOME/.pi/agent"
-  ensure_dir "$HOME/.config/pi/sandbox"
-  ensure_dir "$HOME/.local/bin"
-
-  legacy_pi_launcher="$HOME/.local/bin/pi"
-  legacy_pi_signature="pi_bin=\"\$node_bin/pi\""
-  if [ -f "$legacy_pi_launcher" ] && [ ! -L "$legacy_pi_launcher" ] \
-    && grep -Fq "$legacy_pi_signature" "$legacy_pi_launcher" \
-    && grep -Fq "fnm default node installation not found" "$legacy_pi_launcher"; then
-    rm -f -- "$legacy_pi_launcher"
-  fi
-
-  pi_installer="$(mktemp)"
-  trap 'rm -f -- "$pi_installer"' EXIT
-  curl -fsSL "$pi_installer_url" -o "$pi_installer"
-  node -e '
-  const { spawnSync } = require("node:child_process");
-  const env = { ...process.env, PATH: process.env.HOME + "/.local/bin:" + process.env.PATH };
-  const result = spawnSync("/bin/sh", [process.argv[1]], {
-    detached: true,
-    env,
-    stdio: ["ignore", "inherit", "inherit"],
-  });
-  if (result.error) {
-    console.error(result.error.message);
-    process.exit(1);
-  }
-  if (result.signal) {
-    console.error("Pi installer terminated by " + result.signal);
-    process.exit(1);
-  }
-  process.exit(result.status ?? 1);
-  ' "$pi_installer"
-  rm -f -- "$pi_installer"
-  trap - EXIT
-  [ -x "$HOME/.local/bin/pi" ] || { error "managed Pi installer did not create ~/.local/bin/pi"; exit 1; }
-  [ -f "$HOME/.pi/agent/install/managed-install.json" ] || { error "managed Pi installer did not create its installation marker"; exit 1; }
-
-  install_config_dir "$DIR/config/pi/agent" "$HOME/.pi/agent" "pi-agent" "settings.json"
-  install_json_patch "$DIR/config/managed-settings/pi.json" "$HOME/.pi/agent/settings.json" 0600
-  install_config "$DIR/config/pi/sandbox/pi-macos.sb" "$HOME/.config/pi/sandbox/pi-macos.sb"
-  install -m 0755 "$DIR/config/pi/sandbox/pi-sandbox.sh" "$HOME/.local/bin/pi-sandbox"
-
-  install_config_dir "$DIR/config/pi-angelini" "$HOME/repos/pi-angelini"
-
-  "$HOME/.local/bin/pi" update --extensions
-
-  "$HOME/.local/bin/herdr" integration install pi
-); then
-  component_end "pi_agent" 0
-else
-  _rc=$?; component_end "pi_agent" "$_rc"; exit "$_rc"
-fi
-
 # --- agent_integrations ---
 component_begin "agent_integrations"
 if (
@@ -781,7 +633,7 @@ if (
     log "Skipping Kenn agent integrations (kenn is not installed)"
   fi
   if command -v rex >/dev/null 2>&1; then
-    rex skill setup --agent claude --agent codex --agent pi || exit $?
+    rex skill setup --agent claude --agent codex || exit $?
   else
     log "Skipping Rex agent integrations (rex is not installed)"
   fi
@@ -1071,103 +923,6 @@ if (
   component_end "docker" 0
 else
   _rc=$?; component_end "docker" "$_rc"; exit "$_rc"
-fi
-
-# --- zed_host_bridge ---
-component_begin "zed_host_bridge"
-if (
-  set -e
-  \
-  _zed_bridge_assert_dir() {
-    local directory=$1 parent
-    parent="$(dirname "$directory")"
-    if [ -L "$directory" ] || { [ -e "$directory" ] && [ ! -d "$directory" ]; }; then
-      error "unsafe Zed host bridge directory: $directory"
-      return 1
-    fi
-    if [ ! -e "$directory" ]; then
-      if [ ! -d "$parent" ] || [ -L "$parent" ]; then
-        error "unsafe Zed host bridge parent directory: $parent"
-        return 1
-      fi
-      mkdir -- "$directory"
-    fi
-    if [ ! -O "$directory" ]; then
-      error "Zed host bridge directory is not owned by the current user: $directory"
-      return 1
-    fi
-  }
-
-  _zed_bridge_safe_dir() {
-    local directory=$1 mode=$2
-    _zed_bridge_assert_dir "$directory"
-    chmod "$mode" "$directory"
-  }
-
-  _zed_bridge_install_file() {
-    local source=$1 destination=$2 mode=$3 parent staging
-    parent="$(dirname "$destination")"
-    _zed_bridge_assert_dir "$parent"
-    if [ -L "$destination" ] || { [ -e "$destination" ] && { [ ! -f "$destination" ] || [ ! -O "$destination" ]; }; }; then
-      error "unsafe Zed host bridge destination: $destination"
-      return 1
-    fi
-    staging="$(mktemp "$parent/.dotgen-zed-host-bridge.XXXXXX")"
-    if ! install -m "$mode" "$source" "$staging"; then
-      rm -f -- "$staging"
-      return 1
-    fi
-    if [ -L "$destination" ] || { [ -e "$destination" ] && { [ ! -f "$destination" ] || [ ! -O "$destination" ]; }; }; then
-      rm -f -- "$staging"
-      error "unsafe Zed host bridge destination: $destination"
-      return 1
-    fi
-    mv -f -- "$staging" "$destination"
-  }
-
-  _zed_bridge_assert_dir "$HOME"
-  _zed_bridge_assert_dir "$HOME/.local"
-  _zed_bridge_assert_dir "$HOME/.local/libexec"
-  _zed_bridge_safe_dir "$HOME/.local/libexec/dotgen" 0700
-  _zed_bridge_install_file "$DIR/config/zed-host-bridge/bridge.mjs" "$HOME/.local/libexec/dotgen/zed-host-bridge.mjs" 0644
-  \
-  _zed_bridge_assert_dir "$HOME/bin"
-  _zed_bridge_install_file "$DIR/config/zed-host-bridge/zed" "$HOME/bin/zed" 0755
-  _zed_bridge_assert_dir "$HOME/.cache"
-  _zed_bridge_safe_dir "$HOME/.cache/dotgen" 0700
-
-  sshd_config_dir=/etc/ssh/sshd_config.d
-  sshd_config="$sshd_config_dir/00-dotgen-zed-host-bridge.conf"
-  sshd_backup=
-  sshd_had_config=0
-  if sudo test -L "$sshd_config" || { sudo test -e "$sshd_config" && ! sudo test -f "$sshd_config"; }; then
-    error "unsafe Zed host bridge sshd destination: $sshd_config"
-    exit 1
-  fi
-  if sudo test -f "$sshd_config"; then
-    sshd_backup="$(mktemp)"
-    sudo cp -- "$sshd_config" "$sshd_backup"
-    sshd_had_config=1
-  fi
-  sudo install -d -m 0755 "$sshd_config_dir"
-  if ! sudo install -m 0644 "$DIR/config/zed-host-bridge/sshd.conf" "$sshd_config" || ! sudo sshd -t || ! sudo systemctl reload ssh; then
-    if [ "$sshd_had_config" -eq 1 ]; then
-      sudo cp -- "$sshd_backup" "$sshd_config"
-    else
-      sudo rm -f -- "$sshd_config"
-    fi
-    if sudo sshd -t; then
-      sudo systemctl reload ssh || true
-    fi
-    [ -z "$sshd_backup" ] || sudo rm -f -- "$sshd_backup"
-    error "failed to install Zed host bridge sshd configuration"
-    exit 1
-  fi
-  [ -z "$sshd_backup" ] || sudo rm -f -- "$sshd_backup"
-); then
-  component_end "zed_host_bridge" 0
-else
-  _rc=$?; component_end "zed_host_bridge" "$_rc"; exit "$_rc"
 fi
 
 # --- git_setup ---

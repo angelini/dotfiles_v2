@@ -2,7 +2,6 @@ import json
 import os
 import re
 import shlex
-import shutil
 import subprocess
 from pathlib import Path
 
@@ -10,8 +9,7 @@ import pytest
 
 from dotgen.component import Component
 from dotgen.components import agent_config as agent_config_module
-from dotgen.components import steps as steps_module
-from dotgen.components.agent_config import _agent_config_root, managed_settings, pi_models  # pyright: ignore[reportPrivateUsage]
+from dotgen.components.agent_config import _agent_config_root, managed_settings  # pyright: ignore[reportPrivateUsage]
 from dotgen.components.atlas import Atlas
 from dotgen.components.aws import Aws
 from dotgen.components.bash_base import BashBase
@@ -30,25 +28,16 @@ from dotgen.components.git_setup import GitSetup
 from dotgen.components.git_signing import GitSigning
 from dotgen.components.go_lang import GoLang
 from dotgen.components.helix import Helix
-from dotgen.components.herdr import Herdr
 from dotgen.components.java import Java
 from dotgen.components.kubectl import Kubectl
 from dotgen.components.marksman import Marksman
 from dotgen.components.node_fnm import NodeFnm
 from dotgen.components.orbstack import OrbStack
-from dotgen.components.pi_agent import (  # pyright: ignore[reportPrivateUsage]
-    _PI_GLOBAL_PACKAGES,
-    _PI_INSTALLER_URL,
-    SANDBOX_HOME_POLICY,
-    PiAgent,
-    _pi_angelini_root,
-)
 from dotgen.components.postgres import Postgres
 from dotgen.components.python_tools import PythonTools
 from dotgen.components.rust import Rust
 from dotgen.components.sshpass import Sshpass
 from dotgen.components.starship import Starship
-from dotgen.components.steps import Steps, _steps_root  # pyright: ignore[reportPrivateUsage]
 from dotgen.components.stripe import Stripe
 from dotgen.components.taplo import Taplo
 from dotgen.components.terraform import Terraform
@@ -78,17 +67,14 @@ def env(request: pytest.FixtureRequest) -> Environment:
         FzfBashHistory,
         GitSetup,
         Helix,
-        Herdr,
         Starship,
         Zoxide,
         Kubectl,
         ClaudeCode,
         Uv,
         PythonTools,
-        Steps,
         Gh,
         GitSigning,
-        PiAgent,
     ],
 )
 def test_component_render_returns_fragment(env: Environment, cls: type[Component]) -> None:
@@ -96,7 +82,7 @@ def test_component_render_returns_fragment(env: Environment, cls: type[Component
     assert isinstance(frag, Fragment)
 
 
-@pytest.mark.parametrize("cls", [Rust, Taplo, Marksman, Terraform, Zig, NodeFnm, GoLang, Gcloud, Aws, Doppler, Fonts, Zed, OrbStack, PiAgent])
+@pytest.mark.parametrize("cls", [Rust, Taplo, Marksman, Terraform, Zig, NodeFnm, GoLang, Gcloud, Aws, Doppler, Fonts, Zed, OrbStack])
 def test_addon_component_renders_for_supported_oses(cls: type[Component]) -> None:
     for env in ENVIRONMENTS.values():
         comp = cls()
@@ -401,8 +387,7 @@ def test_git_setup_signs_with_ssh_key() -> None:
 
 def test_git_setup_ignores_local_agent_state() -> None:
     cfg = next(c for c in GitSetup().render(ENVIRONMENTS["macos"]).configs if c.dest == "git/gitignore_global").content
-    for pattern in (".pi/settings.json", ".pi-lens/", ".pi-subagents/", "**/.claude/settings.local.json"):
-        assert pattern in cfg
+    assert "**/.claude/settings.local.json" in cfg
 
 
 def test_fonts_per_os_packages() -> None:
@@ -437,302 +422,6 @@ def test_helix_emits_config_and_editor_env(env: Environment) -> None:
     assert "[editor.file-picker]" in cfg
     assert "hidden = false" in cfg
     assert "EDITOR=hx" in frag.bashrc
-
-
-def test_herdr_is_pinned_managed_and_excludes_docker() -> None:
-    herdr = Herdr()
-    assert herdr.applies_to(ENVIRONMENTS["debian"])
-    assert herdr.applies_to(ENVIRONMENTS["macos"])
-    assert herdr.applies_to(ENVIRONMENTS["cachyos"])
-    assert not herdr.applies_to(ENVIRONMENTS["debian-docker"])
-
-    expected_assets = {
-        "cachyos": (
-            "herdr-linux-${arch}",
-            "976150a14d490c94b243ea2e1a7eb2dfb67f12e36b182db90936f6728e6aecf4",
-            "f55610658e1c2e0d2aaef730b4b2ab885f7f8ba00285ab372bfb14f2e3d5b40d",
-        ),
-        "debian": (
-            "herdr-linux-${arch}",
-            "976150a14d490c94b243ea2e1a7eb2dfb67f12e36b182db90936f6728e6aecf4",
-            "f55610658e1c2e0d2aaef730b4b2ab885f7f8ba00285ab372bfb14f2e3d5b40d",
-        ),
-        "macos": (
-            "herdr-macos-${arch}",
-            "ab50262c8190cd7aa9056d249d255c08c328c3e8716de9cfa29db4f131b8e2c1",
-            "a5d4f4d504d8b309c91f811050559300faba31258425f53c50852fc96f6ae574",
-        ),
-    }
-    for env_name, (asset, x86_sha, arm_sha) in expected_assets.items():
-        fragment = herdr.render(ENVIRONMENTS[env_name])
-        assert f"https://github.com/herdrdev/herdr/releases/download/v0.8.2/{asset}" in fragment.setup
-        assert f"x86_64) arch=x86_64; checksum={x86_sha}" in fragment.setup
-        assert f"aarch64|arm64) arch=aarch64; checksum={arm_sha}" in fragment.setup
-        assert "download_bin_sha256 herdr" in fragment.setup
-        assert '"0.8.2" --version' in fragment.setup
-        assert 'remote_bin="$HOME/.local/bin/herdr"' in fragment.setup
-        assert 'error "unsafe Herdr remote binary destination: $remote_bin"' in fragment.setup
-        assert 'link_file "$HOME/bin/herdr" "$remote_bin"' in fragment.setup
-        assert 'error "failed to publish Herdr remote binary: $remote_bin"' in fragment.setup
-        assert "install_package unzip" in fragment.setup
-        assert 'BUN_INSTALL="$HOME/.bun" install_script bun "https://bun.com/install"' in fragment.setup
-        assert 'bun_path="$HOME/.bun/bin"' in fragment.setup
-        assert 'plugin list --plugin "herdr.collie" --json' in fragment.setup
-        assert '.source.owner == "AltanS"' in fragment.setup
-        assert '.source.repo == "collie"' in fragment.setup
-        assert 'PATH="$bun_path:$PATH" "$remote_bin" plugin install "AltanS/collie" --yes' in fragment.setup
-        assert 'error "Bun installer completed; bun unavailable"' in fragment.setup
-        assert '"$remote_bin" plugin install "AltanS/collie" --yes' in fragment.setup
-        assert "plugin uninstall" not in fragment.setup
-        assert 'export BUN_INSTALL="$HOME/.bun"' in fragment.bashrc
-        assert 'export PATH="$BUN_INSTALL/bin:$PATH"' in fragment.bashrc
-        assert all("collie" not in config.dest.lower() and "collie" not in config.content.lower() for config in fragment.configs)
-
-    debian = herdr.render(ENVIRONMENTS["debian"])
-    debian_configs = {config.dest: config for config in debian.configs}
-    assert set(debian_configs) == {"herdr/config.toml"}
-    assert 'name = "catppuccin-latte"' in debian_configs["herdr/config.toml"].content
-    assert "[remote]\nmanage_ssh_config = true" in debian_configs["herdr/config.toml"].content
-    assert not any("herd-" in dest for dest in debian_configs)
-    assert 'install_config "$DIR/config/herdr/config.toml" "${XDG_CONFIG_HOME:-$HOME/.config}/herdr/config.toml"' in debian.setup
-    assert "herd-local" not in debian.setup and "herd-remote" not in debian.setup
-
-    macos = herdr.render(ENVIRONMENTS["macos"])
-    macos_configs = {config.dest: config for config in macos.configs}
-    cachyos = herdr.render(ENVIRONMENTS["cachyos"])
-    cachyos_configs = {config.dest: config for config in cachyos.configs}
-    assert set(macos_configs) == {
-        "herdr/herd-local",
-        "herdr/herd-remote",
-        "herdr/local.toml",
-        "herdr/remote.toml",
-    }
-    assert macos_configs["herdr/herd-local"].mode == 0o755
-    assert macos_configs["herdr/herd-remote"].mode == 0o755
-    assert 'name = "catppuccin-latte"' in macos_configs["herdr/local.toml"].content
-    assert "[remote]" not in macos_configs["herdr/local.toml"].content
-    assert 'name = "rose-pine-dawn"' in macos_configs["herdr/remote.toml"].content
-    assert "[remote]\nmanage_ssh_config = true" in macos_configs["herdr/remote.toml"].content
-    assert "herdr/config.toml" not in macos_configs and "herdr/herd-agent" not in macos_configs
-    assert cachyos_configs == macos_configs
-    assert "herdr/config.toml" not in cachyos_configs
-    for source, destination in (
-        ("local.toml", "${XDG_CONFIG_HOME:-$HOME/.config}/herdr/local.toml"),
-        ("remote.toml", "${XDG_CONFIG_HOME:-$HOME/.config}/herdr/remote.toml"),
-    ):
-        assert f'install_config "$DIR/config/herdr/{source}" "{destination}"' in macos.setup
-        assert f'install_config "$DIR/config/herdr/{source}" "{destination}"' in cachyos.setup
-    for launcher in ("herd-local", "herd-remote"):
-        install = f'install -m 0755 "$DIR/config/herdr/{launcher}" "$HOME/.local/bin/{launcher}"'
-        assert install in macos.setup
-        assert install in cachyos.setup
-    assert "supacode" not in macos.setup
-
-    for env_name in ("cachyos", "debian", "macos"):
-        assert [component.name for component in ENVIRONMENTS[env_name].components].count("herdr") == 1
-    assert "herdr" not in [component.name for component in ENVIRONMENTS["debian-docker"].components]
-
-
-@pytest.mark.parametrize("destination_kind", ["directory", "fifo"])
-def test_herdr_setup_rejects_unsafe_remote_binary_destination(tmp_path: Path, destination_kind: str) -> None:
-    home = tmp_path / "home"
-    remote_bin = home / ".local/bin/herdr"
-    remote_bin.parent.mkdir(parents=True)
-    if destination_kind == "directory":
-        remote_bin.mkdir()
-    else:
-        os.mkfifo(remote_bin)
-    config_touched = tmp_path / "config-touched"
-    setup = Herdr().render(ENVIRONMENTS["macos"]).setup
-    script = tmp_path / "setup.sh"
-    script.write_text(
-        f"""set -euo pipefail
-error() {{ printf '%s\\n' "$*" >&2; }}
-detect_arch() {{ printf 'arm64\\n'; }}
-download_bin_sha256() {{ :; }}
-bin_exists() {{ command -v "$1" >/dev/null 2>&1; }}
-install_package() {{ :; }}
-install_script() {{ mkdir -p "$HOME/.bun/bin"; printf '#!/usr/bin/env bash\\nexit 0\\n' > "$HOME/.bun/bin/bun"; chmod +x "$HOME/.bun/bin/bun"; }}
-ensure_dir() {{ mkdir -p "$1"; }}
-link_file() {{ ln -sf "$1" "$2"; }}
-install_config() {{ : > "$CONFIG_TOUCHED"; }}
-sha256_file() {{ if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d ' ' -f 1; }}
-DIR={shlex.quote(str(tmp_path / "bundle"))}
-{setup}
-"""
-    )
-
-    result = subprocess.run(
-        ["bash", str(script)],
-        check=False,
-        capture_output=True,
-        text=True,
-        env={"HOME": str(home), "CONFIG_TOUCHED": str(config_touched), "PATH": "/usr/bin:/bin"},
-    )
-
-    assert result.returncode == 1
-    assert "unsafe Herdr remote binary destination" in result.stderr
-    assert not config_touched.exists()
-    if destination_kind == "directory":
-        assert remote_bin.is_dir()
-        assert not list(remote_bin.iterdir())
-    else:
-        assert remote_bin.stat().st_mode & 0o170000 == 0o010000
-
-
-def test_herdr_setup_does_not_rebuild_installed_collie_plugin(tmp_path: Path) -> None:
-    home = tmp_path / "home"
-    bun = home / ".bun/bin/bun"
-    bun.parent.mkdir(parents=True)
-    bun.write_text("#!/usr/bin/env bash\nexit 0\n")
-    bun.chmod(0o755)
-    fake_herdr = tmp_path / "fake-herdr"
-    fake_herdr.write_text(
-        """#!/usr/bin/env bash
-set -euo pipefail
-if [ "$1 $2" = "plugin list" ]; then
-  printf '%s\\n' "$PLUGIN_LIST"
-elif [ "$1 $2" = "plugin install" ]; then
-  : > "$PLUGIN_INSTALL"
-else
-  exit 2
-fi
-"""
-    )
-    fake_herdr.chmod(0o755)
-    plugin_install = tmp_path / "plugin-install"
-    setup = Herdr().render(ENVIRONMENTS["debian"]).setup
-    script = tmp_path / "setup.sh"
-    script.write_text(
-        f"""set -euo pipefail
-error() {{ printf '%s\\n' "$*" >&2; }}
-detect_arch() {{ printf 'x86_64\\n'; }}
-download_bin_sha256() {{ mkdir -p "$HOME/bin"; install -m 0755 "$FAKE_HERDR" "$HOME/bin/herdr"; }}
-bin_exists() {{ command -v "$1" >/dev/null 2>&1; }}
-install_package() {{ :; }}
-install_script() {{ :; }}
-ensure_dir() {{ mkdir -p "$1"; }}
-link_file() {{ ln -sf "$1" "$2"; }}
-install_config() {{ :; }}
-DIR={shlex.quote(str(tmp_path / "bundle"))}
-{setup}
-"""
-    )
-    plugin_list = json.dumps(
-        {
-            "result": {
-                "plugins": [
-                    {
-                        "plugin_id": "herdr.collie",
-                        "source": {"kind": "github", "owner": "AltanS", "repo": "collie"},
-                    }
-                ]
-            }
-        }
-    )
-
-    result = subprocess.run(
-        ["bash", str(script)],
-        check=False,
-        capture_output=True,
-        text=True,
-        env={
-            "HOME": str(home),
-            "FAKE_HERDR": str(fake_herdr),
-            "PLUGIN_INSTALL": str(plugin_install),
-            "PLUGIN_LIST": plugin_list,
-            "PATH": "/usr/bin:/bin",
-        },
-    )
-
-    assert result.returncode == 0, result.stderr
-    assert not plugin_install.exists()
-
-
-@pytest.mark.parametrize("env_name", ["macos", "cachyos"])
-@pytest.mark.parametrize(
-    ("launcher", "args", "expected_args", "config_name"),
-    [
-        ("herd-local", [], ["--session", "local"], "local.toml"),
-        ("herd-local", ["custom-name"], ["--session", "custom-name"], "local.toml"),
-        ("herd-remote", ["workbox"], ["--remote", "workbox"], "remote.toml"),
-    ],
-)
-def test_herdr_launchers_execute_managed_binary(env_name: str, tmp_path: Path, launcher: str, args: list[str], expected_args: list[str], config_name: str) -> None:
-    config = next(c for c in Herdr().render(ENVIRONMENTS[env_name]).configs if c.dest == f"herdr/{launcher}")
-    home = tmp_path / "home"
-    bin_dir = home / ".local/bin"
-    bin_dir.mkdir(parents=True)
-    herdr = bin_dir / "herdr"
-    herdr.write_text('#!/usr/bin/env bash\nprintf "%s\\n" "$@" > "$HERDR_ARGS"\nprintf "%s\\n" "$HERDR_CONFIG_PATH" > "$HERDR_CONFIG"\n')
-    herdr.chmod(0o755)
-    script = tmp_path / launcher
-    script.write_text(config.content)
-    script.chmod(config.mode)
-    args_file = tmp_path / "args"
-    config_file = tmp_path / "config"
-    xdg_config = tmp_path / "xdg"
-    env = {
-        "HOME": str(home),
-        "XDG_CONFIG_HOME": str(xdg_config),
-        "HERDR_ARGS": str(args_file),
-        "HERDR_CONFIG": str(config_file),
-        "PATH": "/usr/bin:/bin",
-    }
-
-    result = subprocess.run([script, *args], check=False, capture_output=True, text=True, env=env)
-
-    assert result.returncode == 0, result.stderr
-    assert args_file.read_text().splitlines() == expected_args
-    assert config_file.read_text().strip() == str(xdg_config / "herdr" / config_name)
-
-
-@pytest.mark.parametrize("env_name", ["macos", "cachyos"])
-@pytest.mark.parametrize(
-    ("launcher", "args", "usage"),
-    [
-        ("herd-local", [""], "usage: herd-local [session-name]"),
-        ("herd-local", ["-bad"], "usage: herd-local [session-name]"),
-        ("herd-local", ["one", "two"], "usage: herd-local [session-name]"),
-        ("herd-remote", [], "usage: herd-remote <ssh-config-host>"),
-        ("herd-remote", [""], "usage: herd-remote <ssh-config-host>"),
-        ("herd-remote", ["-bad"], "usage: herd-remote <ssh-config-host>"),
-        ("herd-remote", ["one", "two"], "usage: herd-remote <ssh-config-host>"),
-    ],
-)
-def test_herdr_launchers_reject_invalid_arguments(env_name: str, tmp_path: Path, launcher: str, args: list[str], usage: str) -> None:
-    config = next(c for c in Herdr().render(ENVIRONMENTS[env_name]).configs if c.dest == f"herdr/{launcher}")
-    script = tmp_path / launcher
-    script.write_text(config.content)
-    script.chmod(config.mode)
-
-    result = subprocess.run([script, *args], check=False, capture_output=True, text=True, env={"HOME": str(tmp_path), "PATH": "/usr/bin:/bin"})
-
-    assert result.returncode == 2
-    assert usage in result.stderr
-
-
-@pytest.mark.parametrize("env_name", ["macos", "cachyos"])
-@pytest.mark.parametrize("launcher", ["herd-local", "herd-remote"])
-@pytest.mark.parametrize("binary_kind", ["missing", "directory", "non-executable"])
-def test_herdr_launchers_reject_invalid_managed_binary(env_name: str, tmp_path: Path, launcher: str, binary_kind: str) -> None:
-    config = next(c for c in Herdr().render(ENVIRONMENTS[env_name]).configs if c.dest == f"herdr/{launcher}")
-    home = tmp_path / "home"
-    binary = home / ".local/bin/herdr"
-    binary.parent.mkdir(parents=True)
-    if binary_kind == "directory":
-        binary.mkdir()
-    elif binary_kind == "non-executable":
-        binary.write_text("not executable\n")
-    script = tmp_path / launcher
-    script.write_text(config.content)
-    script.chmod(config.mode)
-    args = ["workbox"] if launcher == "herd-remote" else []
-
-    result = subprocess.run([script, *args], check=False, capture_output=True, text=True, env={"HOME": str(home), "PATH": "/usr/bin:/bin"})
-
-    assert result.returncode == 1
-    assert f"{launcher}: managed Herdr binary is missing or invalid" in result.stderr
 
 
 def test_starship_emits_config_and_init() -> None:
@@ -922,8 +611,6 @@ def test_uv_precedes_every_consumer() -> None:
     for env in ENVIRONMENTS.values():
         names = [c.name for c in env.components]
         assert names.count("uv") == 1
-        assert names.count("steps") == 1
-        assert names.index("uv") < names.index("steps") < names.index("pi_agent")
         for consumer in ("python_tools", "codex"):
             if consumer in names:
                 assert names.index("uv") < names.index(consumer)
@@ -979,14 +666,12 @@ def test_environment_component_distribution() -> None:
         "bash_base",
         "core_utils",
         "fzf_bash_history",
-        "herdr",
         "helix",
         "starship",
         "zoxide",
         "kubectl",
         "uv",
         "python_tools",
-        "steps",
         "gh",
         "git_signing",
         "rust",
@@ -1011,7 +696,6 @@ def test_cachyos_core_profile_is_explicit_ordered_and_renderable() -> None:
         "bash_base",
         "core_utils",
         "fzf_bash_history",
-        "herdr",
         "helix",
         "marksman",
         "starship",
@@ -1029,8 +713,6 @@ def test_cachyos_core_profile_is_explicit_ordered_and_renderable() -> None:
         "node_fnm",
         "claude_code",
         "codex",
-        "steps",
-        "pi_agent",
         "agent_integrations",
         "postgres",
         "go_lang",
@@ -1047,7 +729,6 @@ def test_cachyos_core_profile_is_explicit_ordered_and_renderable() -> None:
         "ghostty",
         "zed",
         "docker",
-        "zed_host_bridge",
         "git_setup",
         "dotfiles_deploy",
     ]
@@ -1058,7 +739,7 @@ def test_cachyos_core_profile_is_explicit_ordered_and_renderable() -> None:
     assert [component.name for component in cachyos.components] == expected
     assert len(expected) == len(set(expected))
     assert {"fonts", "ghostty", "zed"}.issubset(expected)
-    assert {"docker", "zed_host_bridge"}.issubset(expected)
+    assert "docker" in expected
     assert "orbstack" not in expected
     for component in cachyos.components:
         assert component.applies_to(cachyos), component.name
@@ -1089,33 +770,12 @@ def test_cachyos_component_sources_and_linux_assets() -> None:
     assert "install_package xz" in Helix().render(cachyos).setup
     assert "install_package xz" in Zig().render(cachyos).setup
 
-    for component in (Marksman(), Taplo(), Zig(), Herdr()):
+    for component in (Marksman(), Taplo(), Zig()):
         cachyos_setup = component.render(cachyos).setup
         debian_setup = component.render(ENVIRONMENTS["debian"]).setup
         for digest in re.findall(r"\b[0-9a-f]{64}\b", cachyos_setup):
             assert digest in debian_setup
         assert "linux" in cachyos_setup.lower()
-
-
-def test_cachyos_pi_is_linux_only_and_herdr_is_workstation_profile() -> None:
-    cachyos = ENVIRONMENTS["cachyos"]
-    pi = PiAgent().render(cachyos)
-    assert pi.setup.startswith("install_package bubblewrap\n")
-    assert '"$HOME/.local/bin/herdr" integration install pi' in pi.setup
-    assert "pi-macos.sb" not in pi.setup
-    assert "pi/sandbox/pi-macos.sb" not in {config.dest for config in pi.configs}
-    sandbox = next(config.content for config in pi.configs if config.dest == "pi/sandbox/pi-sandbox.sh")
-    assert "docker.sock" not in sandbox
-
-    herdr = Herdr().render(cachyos)
-    assert {config.dest for config in herdr.configs} == {
-        "herdr/herd-local",
-        "herdr/herd-remote",
-        "herdr/local.toml",
-        "herdr/remote.toml",
-    }
-    assert "herd-local" in herdr.setup
-    assert "herd-remote" in herdr.setup
 
 
 def test_doppler_is_full_only_and_renders_per_os() -> None:
@@ -1156,10 +816,9 @@ def test_container_provider_is_explicit_and_ordered_before_final_deployers() -> 
         assert names.count(provider) == 1
         assert len({"docker", "orbstack"} & set(names)) == 1
         assert names.index(provider) < names.index("git_setup") < names.index("dotfiles_deploy")
-    assert [component.name for component in ENVIRONMENTS["debian"].components][-4:] == ["docker", "zed_host_bridge", "git_setup", "dotfiles_deploy"]
-    assert [component.name for component in ENVIRONMENTS["cachyos"].components][-4:] == [
+    assert [component.name for component in ENVIRONMENTS["debian"].components][-3:] == ["docker", "git_setup", "dotfiles_deploy"]
+    assert [component.name for component in ENVIRONMENTS["cachyos"].components][-3:] == [
         "docker",
-        "zed_host_bridge",
         "git_setup",
         "dotfiles_deploy",
     ]
@@ -1200,11 +859,6 @@ def test_docker_render_contract() -> None:
         "export DOCKER_HOST",
     ):
         assert forbidden not in setup
-    sandbox = next(c for c in PiAgent().render(ENVIRONMENTS["debian"]).configs if c.dest == "pi/sandbox/pi-sandbox.sh").content
-    assert "docker.sock" not in sandbox
-    assert '--bind "$runtime_dir"' not in sandbox
-    assert "DOCKER_HOST" not in sandbox and "DOCKER_CONTEXT" not in sandbox
-
     cachyos_fragment = Docker().render(ENVIRONMENTS["cachyos"])
     cachyos = cachyos_fragment.setup
     for token in (
@@ -1258,22 +912,11 @@ def test_workstation_components_use_role_and_concrete_os() -> None:
     cachyos_workstation = Environment("custom-cachyos", OS.CACHYOS, PkgMgr.PACMAN, EnvironmentRole.WORKSTATION)
     cachyos_server = Environment("custom-cachyos-server", OS.CACHYOS, PkgMgr.PACMAN, EnvironmentRole.SERVER)
     debian_workstation = Environment("custom-debian-workstation", OS.DEBIAN, PkgMgr.APT, EnvironmentRole.WORKSTATION)
-    cachyos_container = Environment("custom-cachyos-container", OS.CACHYOS, PkgMgr.PACMAN, EnvironmentRole.CONTAINER)
 
     for component in (Ghostty(), Zed()):
         assert component.applies_to(cachyos_workstation)
         assert not component.applies_to(cachyos_server)
         assert not component.applies_to(debian_workstation)
-
-    herdr = Herdr()
-    assert {config.dest for config in herdr.render(cachyos_workstation).configs} == {
-        "herdr/herd-local",
-        "herdr/herd-remote",
-        "herdr/local.toml",
-        "herdr/remote.toml",
-    }
-    assert {config.dest for config in herdr.render(cachyos_server).configs} == {"herdr/config.toml"}
-    assert not herdr.applies_to(cachyos_container)
 
 
 @pytest.mark.parametrize(
@@ -1474,339 +1117,12 @@ def test_postgres_renders_per_os() -> None:
     assert "add_repo apt pgdg" in deb and "postgresql-18" in deb
 
 
-def test_pi_agent_setup() -> None:
-    frag = PiAgent().render(ENVIRONMENTS["macos"])
-    npm_lines = [line for line in frag.setup.splitlines() if line.startswith("install_npm_global ")]
-    assert len(npm_lines) == 1
-    assert shlex.split(npm_lines[0]) == ["install_npm_global", *_PI_GLOBAL_PACKAGES]
-    assert _PI_GLOBAL_PACKAGES == (
-        "@earendil-works/pi-server",
-        "@earendil-works/pi-client",
-        "typescript",
-        "typescript-language-server",
-    )
-    assert "@earendil-works/pi-coding-agent" not in npm_lines[0]
-    assert "npm uninstall" not in frag.setup
-    assert "pi-web-access" not in npm_lines[0]
-    pi_config_install = 'install_config_dir "$DIR/config/pi/agent" "$HOME/.pi/agent" "pi-agent" "settings.json"'
-    herdr_integration_install = '"$HOME/.local/bin/herdr" integration install pi'
-    assert f"pi_installer_url={_PI_INSTALLER_URL}" in frag.setup
-    assert 'curl -fsSL "$pi_installer_url" -o "$pi_installer"' in frag.setup
-    assert 'spawnSync("/bin/sh", [process.argv[1]]' in frag.setup
-    assert "detached: true" in frag.setup
-    assert 'legacy_pi_signature="pi_bin=\\"\\$node_bin/pi\\""' in frag.setup
-    assert 'grep -Fq "$legacy_pi_signature"' in frag.setup
-    assert 'managed-install.json" ]' in frag.setup
-    assert pi_config_install in frag.setup
-    assert herdr_integration_install in frag.setup
-    assert frag.setup.index("managed-install.json") < frag.setup.index(pi_config_install) < frag.setup.index(herdr_integration_install)
-    assert herdr_integration_install in PiAgent().render(ENVIRONMENTS["debian"]).setup
-    assert herdr_integration_install not in PiAgent().render(ENVIRONMENTS["debian-docker"]).setup
-    assert 'install_json_patch "$DIR/config/managed-settings/pi.json" "$HOME/.pi/agent/settings.json" 0600' in frag.setup
-    assert 'install -m 0755 "$DIR/config/pi/launcher/pi.sh" "$HOME/.local/bin/pi"' not in frag.setup
-    assert 'install -m 0755 "$DIR/config/pi/sandbox/pi-sandbox.sh" "$HOME/.local/bin/pi-sandbox"' in frag.setup
-    assert "pi-unsafe" not in frag.setup
-    assert '"$HOME/.local/bin/pi" update\n' not in frag.setup
-    extension_update = '"$HOME/.local/bin/pi" update --extensions'
-    assert frag.setup.count(extension_update) == 1
-    assert frag.setup.index(pi_config_install) < frag.setup.index(extension_update)
-    assert "GEMINI_API_KEY" in frag.secrets
-    assert "GOOGLE_CLOUD_PROJECT" not in frag.secrets
-    assert "GOOGLE_CLOUD_LOCATION" not in frag.secrets
-    assert "EXA_API_KEY" in frag.secrets
-    assert "CONTEXT7_API_KEY" in frag.secrets
-    settings = next(cf for cf in frag.configs if cf.dest == "managed-settings/pi.json")
-    assert settings.mode == 0o600
-    assert json.loads(settings.content) == {"defaultModel": "fixture-model", "packages": ["npm:fixture-extension"], "shellPath": "/opt/homebrew/bin/bash"}
-    assert "install_npm_global ~/repos/pi-angelini" not in frag.setup
-    assert 'install_config_dir "$DIR/config/pi-angelini" "$HOME/repos/pi-angelini"' in frag.setup
-    dests = {cf.dest for cf in frag.configs}
-    assert dests == {
-        "managed-settings/pi.json",
-        "pi/agent/models.json",
-        "pi/agent/web-search.json",
-        "pi/sandbox/pi-sandbox.sh",
-        "pi/sandbox/pi-macos.sb",
-    }
-    assert not [d for d in dests if d.startswith("pi-angelini/")]
-    agent_vendor, angelini_vendor = frag.vendors
-    assert agent_vendor.source == _agent_config_root() / "pi" / "agent"
-    assert agent_vendor.dest == "pi/agent"
-    assert agent_vendor.include_globs[:2] == (
-        "AGENTS.md",
-        "agents/**",
-    )
-    assert "skills/**" not in agent_vendor.include_globs
-    assert angelini_vendor.source == _pi_angelini_root()
-    assert angelini_vendor.dest == "pi-angelini"
-    assert angelini_vendor.exclude_dirs == GIT_ARTIFACTS | NODE_ARTIFACTS | PY_ARTIFACTS | frozenset({".pi-lens", ".pi-subagents", ".serena", "dist"})
-    assert angelini_vendor.exclude_globs == ("package-lock.json", "pi-system-audit-plan.md", "*.test.ts")
-
-
-def test_pi_agent_setup_migrates_legacy_launcher_noninteractively(tmp_path: Path) -> None:
-    home = tmp_path / "home"
-    bin_dir = home / ".local" / "bin"
-    bin_dir.mkdir(parents=True)
-    legacy_launcher = bin_dir / "pi"
-    legacy_launcher.write_text('#!/usr/bin/env bash\nnode_bin="$HOME/.local/share/fnm/aliases/default/bin"\npi_bin="$node_bin/pi"\necho \'fnm default node installation not found\'\n')
-    legacy_launcher.chmod(0o755)
-
-    fake_installer = tmp_path / "install-pi.sh"
-    fake_installer.write_text(
-        "#!/bin/sh\n"
-        'test ! -e "$HOME/.local/bin/pi"\n'
-        'mkdir -p "$HOME/.local/bin" "$HOME/.pi/agent/install"\n'
-        'printf \'{"kind":"pi-managed-install"}\\n\' > "$HOME/.pi/agent/install/managed-install.json"\n'
-        "cat > \"$HOME/.local/bin/pi\" <<'PI'\n"
-        "#!/bin/sh\n"
-        'printf \'%s\\n\' "$*" >> "$HOME/pi-calls"\n'
-        "PI\n"
-        'chmod 0755 "$HOME/.local/bin/pi"\n'
-    )
-
-    setup = PiAgent().render(ENVIRONMENTS["debian-docker"]).setup
-    script = tmp_path / "setup.sh"
-    script.write_text(
-        "set -euo pipefail\n"
-        'DIR="$1"\n'
-        'FAKE_PI_INSTALLER="$2"\n'
-        "install_package() { :; }\n"
-        'install_npm_global() { printf \'%s\\n\' "$*" > "$HOME/npm-packages"; }\n'
-        'ensure_dir() { mkdir -p "$1"; }\n'
-        "install_config_dir() { :; }\n"
-        "install_json_patch() { :; }\n"
-        "install_config() { :; }\n"
-        "install() { :; }\n"
-        'curl() { cp "$FAKE_PI_INSTALLER" "${@: -1}"; }\n'
-        "error() { printf '%s\\n' \"$*\" >&2; }\n"
-        f"{setup}\n"
-    )
-
-    subprocess.run(["bash", str(script), str(tmp_path), str(fake_installer)], check=True, env={**os.environ, "HOME": str(home)})
-
-    assert legacy_launcher.is_file()
-    assert (home / ".pi/agent/install/managed-install.json").is_file()
-    assert (home / "npm-packages").read_text().split() == list(_PI_GLOBAL_PACKAGES)
-    assert "@earendil-works/pi-coding-agent" not in (home / "npm-packages").read_text()
-    assert (home / "pi-calls").read_text() == "update --extensions\n"
-
-
-def test_history_paths_remain_hidden_from_pi() -> None:
-    assert ".local/share/stinkpot" in SANDBOX_HOME_POLICY.hidden_dirs
-    assert ".bash_history" in SANDBOX_HOME_POLICY.hidden_files
-
-
-def test_pi_agent_sandbox_aliases() -> None:
-    frag = PiAgent().render(ENVIRONMENTS["macos"])
-    assert 'if [ "${1-}" = update ]' in frag.alias
-    assert 'pi-unsafe "$@"' in frag.alias
-    assert 'pi-sandbox "$@"' in frag.alias
-    assert '"$HOME/.local/bin/pi" "$@"' in frag.alias
-
-
-def test_pi_agent_uses_upstream_managed_launcher() -> None:
-    frag = PiAgent().render(ENVIRONMENTS["debian"])
-    assert not [cf for cf in frag.configs if cf.dest == "pi/launcher/pi.sh"]
-    assert _PI_INSTALLER_URL in frag.setup
-    assert "node -e" in frag.setup
-    assert 'PATH: process.env.HOME + "/.local/bin:" + process.env.PATH' in frag.setup
-
-
-def test_pi_agent_bubblewrap_linux_only() -> None:
-    assert "install_package bubblewrap" in PiAgent().render(ENVIRONMENTS["debian"]).setup
-    assert "install_package bubblewrap" not in PiAgent().render(ENVIRONMENTS["macos"]).setup
-
-
-def test_pi_agent_sandbox_configs() -> None:
-    frag = PiAgent().render(ENVIRONMENTS["macos"])
-    script = next(cf for cf in frag.configs if cf.dest == "pi/sandbox/pi-sandbox.sh")
-    profile = next(cf for cf in frag.configs if cf.dest == "pi/sandbox/pi-macos.sb")
-    assert script.mode == 0o755
-    assert script.content.count('"DOTGEN_PI_SANDBOX=1"') == 2
-    assert ".doppler" in SANDBOX_HOME_POLICY.readonly_dirs
-    assert ".doppler" not in SANDBOX_HOME_POLICY.hidden_dirs
-    assert {
-        ".ssh",
-        ".gnupg",
-        ".aws",
-        ".azure",
-        ".config/dotgen",
-        ".kube",
-    } <= set(SANDBOX_HOME_POLICY.hidden_dirs)
-    assert ".config/gcloud" in SANDBOX_HOME_POLICY.hidden_dirs
-    assert ".config/gcloud/application_default_credentials.json" not in SANDBOX_HOME_POLICY.readonly_files
-    assert ".config/gh/hosts.yml" in SANDBOX_HOME_POLICY.readonly_files
-    assert ".config/gh/hosts.yml" not in SANDBOX_HOME_POLICY.hidden_files
-    assert ".local/share/stinkpot" in SANDBOX_HOME_POLICY.hidden_dirs
-    assert ".local/share/stinkpot" not in SANDBOX_HOME_POLICY.hidden_files
-    assert ".bash_history" in SANDBOX_HOME_POLICY.hidden_files
-    assert ".local/share" in SANDBOX_HOME_POLICY.writable_dirs
-    assert ".pi-lens" in SANDBOX_HOME_POLICY.writable_dirs
-    assert {
-        ".docker/config.json",
-        ".config/git/credentials",
-        ".config/helm/registry/config.json",
-        ".config/helm/repositories.yaml",
-        ".git-credentials",
-        ".netrc",
-        ".npmrc",
-        ".pypirc",
-        ".cargo/credentials",
-        ".cargo/credentials.toml",
-    } <= set(SANDBOX_HOME_POLICY.hidden_files)
-
-    for path in SANDBOX_HOME_POLICY.writable_dirs:
-        assert f'--bind "$HOME/{path}" "$HOME/{path}"' in script.content
-        sbpl = f'(subpath (string-append (param "HOME") "/{path}"))'
-        assert profile.content.count(sbpl) == 2
-    for path in SANDBOX_HOME_POLICY.readonly_dirs:
-        assert f'--ro-bind "$HOME/{path}" "$HOME/{path}"' in script.content
-        sbpl = f'(subpath (string-append (param "HOME") "/{path}"))'
-        assert profile.content.count(sbpl) == 2
-    for path in SANDBOX_HOME_POLICY.readonly_files:
-        assert f'--ro-bind-try "$HOME/{path}" "$HOME/{path}"' in script.content
-        sbpl = f'(literal (string-append (param "HOME") "/{path}"))'
-        assert profile.content.count(sbpl) == 2
-    for path in SANDBOX_HOME_POLICY.hidden_dirs:
-        assert f'--tmpfs "$HOME/{path}"' in script.content
-        sbpl = f'(subpath (string-append (param "HOME") "/{path}"))'
-        assert profile.content.count(sbpl) == 1
-    for path in SANDBOX_HOME_POLICY.hidden_files:
-        assert f'--ro-bind /dev/null "$HOME/{path}"' in script.content
-        sbpl = f'(literal (string-append (param "HOME") "/{path}"))'
-        assert profile.content.count(sbpl) == 1
-
-    assert 'jiti_cache="$HOME/.pi-sandbox-cache/jiti"' in script.content
-    assert script.content.count('"JITI_FS_CACHE=1"') == 2
-    assert "_start_signing_agent" in script.content
-    assert 'private_key="$HOME/.ssh/id_signing"' in script.content
-    assert "trap _cleanup_signing_agent EXIT" in script.content
-    assert script.content.count('"SSH_AUTH_SOCK=$SSH_AUTH_SOCK"') == 2
-    assert script.content.count('"GIT_CONFIG_COUNT=1"') == 2
-    assert script.content.count('"GIT_CONFIG_KEY_0=user.signingKey"') == 2
-    assert script.content.count('"GIT_CONFIG_VALUE_0=key::$_SIGNING_PUBLIC_KEY"') == 2
-    assert '--ro-bind "$_SIGNING_AGENT_DIR" "$_SIGNING_AGENT_DIR"' in script.content
-    assert '--ro-bind "$HOME/.ssh"' not in script.content
-    assert "refusing symlinked Jiti cache directory" in script.content
-    assert 'herdr_clipboard_images="/tmp/herdr-clipboard-images-$(id -u)"' in script.content
-    assert "refusing symlinked Herdr clipboard image directory" in script.content
-    assert 'owner="$(stat -c %u "$path")"' in script.content
-    assert '--ro-bind "$herdr_clipboard_images" "$herdr_clipboard_images"' in script.content
-    assert 'resolv_conf="$(readlink -f /etc/resolv.conf)"' in script.content
-    assert 'resolv_conf_dir="${resolv_conf%/*}"' in script.content
-    assert '--dir "$resolv_conf_dir"' in script.content
-    assert '--ro-bind "$resolv_conf" "$resolv_conf"' in script.content
-    assert script.content.index("--ro-bind /etc /etc") < script.content.index('--ro-bind "$resolv_conf" "$resolv_conf"')
-    assert 'chmod 0700 "$cache_parent"' in script.content
-    assert 'chmod 0700 "$cache"' in script.content
-    clipboard_bind = '--ro-bind "$herdr_clipboard_images" "$herdr_clipboard_images"'
-    jiti_bind = '--bind "$jiti_cache" /tmp/jiti'
-    assert script.content.index("--tmpfs /tmp") < script.content.index(clipboard_bind) < script.content.index(jiti_bind)
-    assert script.content.index('herdr_clipboard_images="$(_prepare_herdr_clipboard_images "$herdr_clipboard_images")"') < script.content.rindex("env -i")
-    assert script.content.index('jiti_cache="$(_prepare_jiti_cache "$jiti_cache")"') < script.content.rindex("env -i")
-    assert 'transformers_cache="$memory_dir/transformers-cache"' in script.content
-    assert 'transformers_cache_target="$HOME/.pi/agent/npm/node_modules/@xenova/transformers/.cache"' in script.content
-    assert 'transformers_cache_target="$(npm root -g)' not in script.content
-    fnm_bind = '--ro-bind "$HOME/.local/share/fnm" "$HOME/.local/share/fnm"'
-    cache_bind = '--bind "$transformers_cache" "$transformers_cache_target"'
-    assert script.content.index(fnm_bind) < script.content.index(cache_bind)
-    assert '-D "TRANSFORMERS_CACHE=$transformers_cache_target"' in script.content
-    assert '-D "HOME_PARENT=$(dirname "$HOME")"' in script.content
-    assert 'tmpdir="$(_resolve_path "${TMPDIR:-/tmp}")"' in script.content
-    assert '"TMPDIR=$tmpdir"' in script.content
-    assert '-D "TMPDIR=$tmpdir"' in script.content
-    assert '(literal (param "HOME_PARENT"))' in profile.content
-    assert '(subpath (param "HOME"))' in profile.content
-    assert '(subpath (param "TMPDIR"))' in profile.content
-    assert '(allow file-read-data file-test-existence file-write-data\n  (subpath "/dev/fd"))' in profile.content
-    assert '(subpath (param "TRANSFORMERS_CACHE"))' in profile.content
-    assert 'runtime_dir="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"' in script.content
-    assert '--ro-bind-try "$runtime_dir/fnm_multishells" "$runtime_dir/fnm_multishells"' in script.content
-    assert '--setenv XDG_RUNTIME_DIR "$runtime_dir"' in script.content
-    assert "--unshare-net" not in script.content
-    assert "(allow network*)" in profile.content
-    assert '(literal "/private/var/run/mDNSResponder")' in profile.content
-    assert '(literal "/etc")' in profile.content
-    assert '(literal "/var")' in profile.content
-    assert 'bin="${FNM_DIR:-$HOME/.local/share/fnm}/aliases/default/bin"' in script.content
-    assert 'node_bin="$(_fnm_default_bin)"' in script.content
-    assert 'pi_bin="${PI_SANDBOX_EXECUTABLE:-$HOME/.local/bin/pi}"' in script.content
-    assert script.content.index('pi_bin="${PI_SANDBOX_EXECUTABLE') < script.content.index('PATH="$node_bin:$PATH"')
-    assert 'pi_bin="$(command -v pi)"' not in script.content
-    assert '"$pi_bin" "$@"' in script.content
-    assert "GEMINI_API_KEY=${GEMINI_API_KEY:-}" in script.content
-    assert "GCP_PROJECT_ID" not in script.content
-    assert "GOOGLE_CLOUD_PROJECT" not in script.content
-    assert "GOOGLE_CLOUD_LOCATION" not in script.content
-    assert "EXA_API_KEY=${EXA_API_KEY:-}" in script.content
-    assert "CONTEXT7_API_KEY=${CONTEXT7_API_KEY:-}" in script.content
-    for variable in ("HERDR_ENV", "HERDR_PANE_ID", "HERDR_SOCKET_PATH", "HERDR_BIN_PATH"):
-        assert script.content.count(f'"{variable}=${{{variable}:-}}"') == 2
-    assert "__SANDBOX_" not in script.content
-    assert "__MACOS_" not in profile.content
-
-
 _VENDOR_SRC = Path(__file__).parent / "fixtures" / "vendor_src"
-_STEPS_SRC = _VENDOR_SRC / "build" / "steps"
 
 
 def _vendored(v: VendorDir, out: Path) -> dict[str, bytes]:
     _vendor_dir(v, out)
     return {p.relative_to(out).as_posix(): p.read_bytes() for p in sorted(out.rglob("*")) if p.is_file()}
-
-
-def test_steps_root_override_and_default(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("DOTGEN_STEPS_ROOT", "/fixture/steps")
-    assert _steps_root() == Path("/fixture/steps")
-    monkeypatch.delenv("DOTGEN_STEPS_ROOT")
-    assert _steps_root() == Path(steps_module.__file__).resolve().parents[4] / "steps"
-
-
-def test_steps_component_vendors_and_installs_one_source_tree(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    source = tmp_path / "source"
-    shutil.copytree(_STEPS_SRC, source)
-    ignored_package = source / "node_modules" / "ignored" / "package.json"
-    ignored_package.parent.mkdir(parents=True)
-    ignored_package.write_text('{"name":"must-not-be-vendored"}\n')
-    monkeypatch.setenv("DOTGEN_STEPS_ROOT", str(source))
-    fragment = Steps().render(ENVIRONMENTS["macos"])
-
-    assert fragment.setup.count('install_config_dir "$DIR/config/steps" "$HOME/.local/share/steps" "steps"') == 1
-    assert fragment.setup.count('"$uv_bin" tool install --reinstall "$HOME/.local/share/steps"') == 1
-    assert fragment.setup.count("npm ci --omit=dev --ignore-scripts --no-audit --no-fund") == 1
-    assert "--force" not in fragment.setup
-    assert 'uv_bin="$(command -v uv 2>/dev/null || echo "$HOME/.local/bin/uv")"' in fragment.setup
-    assert '[ ! -x "$uv_bin" ]' in fragment.setup
-    assert 'fnm_bin="$HOME/.local/share/fnm/fnm"' in fragment.setup
-    assert 'eval "$("$fnm_bin" env --shell bash)"' in fragment.setup
-    assert 'error "steps: npm unavailable; node_fnm must run before Steps installation"' in fragment.setup
-    assert fragment.setup.index('install_config_dir "$DIR/config/steps"') < fragment.setup.index("npm ci") < fragment.setup.index('"$uv_bin" tool install')
-    assert len(fragment.vendors) == 1
-    vendor = fragment.vendors[0]
-    assert vendor.source == source
-    assert vendor.dest == "steps"
-    assert vendor.include_globs == (
-        "pyproject.toml",
-        "README.md",
-        "package.json",
-        "package-lock.json",
-        "src/**",
-        "skills/**",
-        "agents/**",
-        "extensions/**",
-    )
-    assert vendor.exclude_dirs == GIT_ARTIFACTS | PY_ARTIFACTS | BUILD_ARTIFACTS | frozenset({"node_modules"})
-    assert not vendor.exclude_globs
-    assert set(_vendored(vendor, tmp_path / "vendored")) == {
-        "README.md",
-        "agents/steps-pipeline/scout.md",
-        "extensions/steps-pipeline.ts",
-        "package-lock.json",
-        "package.json",
-        "pyproject.toml",
-        "skills/handoff/SKILL.md",
-        "src/steps/cli.py",
-    }
 
 
 def test_agent_config_root_override_and_default(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -1824,16 +1140,6 @@ def test_managed_settings_uses_override_and_canonicalizes(monkeypatch: pytest.Mo
     monkeypatch.setenv("DOTGEN_AGENT_CONFIG_ROOT", str(root))
 
     assert managed_settings("claude") == '{\n  "nested": {\n    "a": 1,\n    "b": 2\n  },\n  "z": 1\n}\n'
-
-
-def test_pi_models_uses_agent_config(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
-    root = tmp_path / "agent-config"
-    models = root / "pi" / "agent" / "models.json"
-    models.parent.mkdir(parents=True)
-    models.write_text('{"providers":{"google-vertex":{"api":"google-vertex"}}}')
-    monkeypatch.setenv("DOTGEN_AGENT_CONFIG_ROOT", str(root))
-
-    assert json.loads(pi_models()) == {"providers": {"google-vertex": {"api": "google-vertex"}}}
 
 
 @pytest.mark.parametrize("content", ["{bad", "[]", "null", '"value"', "{}\n{}\n", '{"value":NaN}', '{"value":Infinity}', '{"value":-Infinity}'])
@@ -1858,22 +1164,13 @@ def test_managed_settings_missing_patch_names_source(monkeypatch: pytest.MonkeyP
     assert exc_info.value.filename == str(root / "settings" / "claude.managed.json")
 
 
-def test_agent_config_components_share_disjoint_filtered_namespaces(agent_config_source: Path, tmp_path: Path) -> None:
+def test_claude_vendors_only_managed_agent_config(agent_config_source: Path, tmp_path: Path) -> None:
     claude = ClaudeCode().render(ENVIRONMENTS["macos"])
-    pi = PiAgent().render(ENVIRONMENTS["macos"])
     claude_vendor = next(vendor for vendor in claude.vendors if vendor.dest == "claude")
-    pi_vendor = next(vendor for vendor in pi.vendors if vendor.dest == "pi/agent")
 
     assert claude_vendor.source == agent_config_source / "claude"
     assert claude_vendor.dest == "claude"
     assert claude_vendor.include_globs == ("CLAUDE.md", "agents/*.md", "commands/review.md", "hooks/*", "skills/**")
-    assert pi_vendor.source == agent_config_source / "pi" / "agent"
-    assert pi_vendor.dest == "pi/agent"
-    assert pi_vendor.include_globs[:2] == (
-        "AGENTS.md",
-        "agents/**",
-    )
-    assert "skills/**" not in pi_vendor.include_globs
     assert set(_vendored(claude_vendor, tmp_path / "claude")) == {
         "CLAUDE.md",
         "agents/reviewer.md",
@@ -1881,44 +1178,19 @@ def test_agent_config_components_share_disjoint_filtered_namespaces(agent_config
         "hooks/fixture-hook.sh",
         "skills/fixture/SKILL.md",
     }
-    assert set(_vendored(pi_vendor, tmp_path / "pi")) == {
-        "AGENTS.md",
-        "agents/reviewer.md",
-    }
     assert "README.md" not in _vendored(claude_vendor, tmp_path / "claude-again")
-    assert "extensions/context7/cache/generated.json" not in _vendored(pi_vendor, tmp_path / "pi-again")
     assert len(claude.vendors) == 1
     assert {config.dest for config in claude.configs} == {"managed-settings/claude.json"}
     claude_settings = claude.configs[0]
     assert claude_settings.mode == 0o600
-    assert {config.dest for config in pi.configs if config.dest.startswith("pi/agent/")} == {
-        "pi/agent/models.json",
-        "pi/agent/web-search.json",
-    }
-    pi_settings = next(config for config in pi.configs if config.dest == "managed-settings/pi.json")
-    assert pi_settings.mode == 0o600
-    models = next(config for config in pi.configs if config.dest == "pi/agent/models.json")
-    assert json.loads(models.content) == json.loads((agent_config_source / "pi/agent/models.json").read_text())
-    angelini = next(vendor for vendor in pi.vendors if vendor.dest == "pi-angelini")
-    assert angelini.source == _pi_angelini_root()
-    assert len(pi.vendors) == 2
 
 
-def test_agent_config_components_fail_clearly_for_missing_namespaces(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def test_claude_config_fails_clearly_for_missing_namespace(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     root = tmp_path / "missing-agent-config"
     (root / "settings").mkdir(parents=True)
     (root / "settings" / "claude.managed.json").write_text("{}\n")
-    (root / "settings" / "pi.managed.json").write_text("{}\n")
-    models = root / "pi" / "agent" / "models.json"
-    models.parent.mkdir(parents=True)
-    models.write_text("{}\n")
     monkeypatch.setenv("DOTGEN_AGENT_CONFIG_ROOT", str(root))
-    claude_vendors = ClaudeCode().render(ENVIRONMENTS["macos"]).vendors
-    pi_vendor = next(vendor for vendor in PiAgent().render(ENVIRONMENTS["macos"]).vendors if vendor.dest == "pi/agent")
-    models.unlink()
-    models.parent.rmdir()
-    (root / "pi").rmdir()
-    for vendor in (*claude_vendors, pi_vendor):
+    for vendor in ClaudeCode().render(ENVIRONMENTS["macos"]).vendors:
         with pytest.raises(FileNotFoundError, match=f"vendor source not found: {vendor.source}"):
             _vendor_dir(vendor, tmp_path / vendor.dest)
 

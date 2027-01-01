@@ -4,22 +4,14 @@ SecretKey = Literal[
     "GIT_USER_NAME",
     "GIT_USER_EMAIL",
     "AWS_ACCOUNT_ID",
-    "GEMINI_API_KEY",
     "KUBE_CONTEXT",
-    "EXA_API_KEY",
-    "CONTEXT7_API_KEY",
-    "ZED_HOST_BRIDGE_SSH_HOST",
 ]
 
 DESCRIPTIONS: dict[str, str] = {
     "GIT_USER_NAME": "Full name for git commits",
     "GIT_USER_EMAIL": "Email for git commits",
     "AWS_ACCOUNT_ID": "12-digit AWS account number",
-    "GEMINI_API_KEY": "API key for Gemini models",
     "KUBE_CONTEXT": "Default kubectl context name",
-    "EXA_API_KEY": "API key for Exa search",
-    "CONTEXT7_API_KEY": "API key for Context7 code search",
-    "ZED_HOST_BRIDGE_SSH_HOST": "SSH config alias used by the Zed host bridge",
 }
 
 

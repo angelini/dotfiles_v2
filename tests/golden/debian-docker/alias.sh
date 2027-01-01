@@ -43,19 +43,6 @@ k8s_all_resources_in_ns() {
     | xargs -n 1 kubectl get --show-kind --ignore-not-found -n "$ns"
 }
 
-# --- pi_agent ---
-pi() {
-  if [ "${1-}" = update ]; then
-    pi-unsafe "$@"
-  else
-    pi-sandbox "$@"
-  fi
-}
-
-pi-unsafe() {
-  "$HOME/.local/bin/pi" "$@"
-}
-
 # --- dotfiles_deploy ---
 [ -r "${XDG_CONFIG_HOME:-$HOME/.config}/dotgen/private-aliases.sh" ] && source "${XDG_CONFIG_HOME:-$HOME/.config}/dotgen/private-aliases.sh"
 
