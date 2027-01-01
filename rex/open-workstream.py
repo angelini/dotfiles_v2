@@ -40,6 +40,9 @@ def resolve_issue(ref):
         matches = [(qualified, result) for qualified, result in pool.map(lookup, refs) if result]
     if not matches:
         raise ValueError(f"No Kata issue found for {ref}.")
+    if len(matches) != 1:
+        choices = ", ".join(qualified for qualified, _ in matches)
+        raise ValueError(f"Use a qualified Kata reference: {choices}.")
     qualified, result = matches[0]
     return qualified, json.loads(result)
 
@@ -76,12 +79,15 @@ def open_workstream(session, ref, agent):
     if not project.is_dir():
         raise ValueError(f"Primary checkout not found: {project}")
 
+    key = str(directory.relative_to(home))
     label = f"{directory.name} · {agent}"
     legacy_labels = {
-        f"{directory.name} [{uid}]": f"{directory.name} · codex",
-        f"{directory.name} · codex [{uid}]": f"{directory.name} · codex",
-        f"{directory.name} · claude [{uid}]": f"{directory.name} · claude",
+        f"{directory.name} · {client} [{issue_uid}]": f"{directory.name} · {client}"
+        for issue_uid in {uid, parent}
+        for client in ("codex", "claude")
     }
+    legacy_labels.update({f"{directory.name} [{issue_uid}]": f"{directory.name} · codex"
+                          for issue_uid in {uid, parent}})
     with (home / ".rex-open.lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         registry = home / ".rex-tabs.json"
@@ -89,21 +95,21 @@ def open_workstream(session, ref, agent):
 
         def remember(session_id, window_id):
             target = {"session_id": session_id, "window_id": window_id}
-            if tabs.get(uid) != target:
-                tabs[uid] = target
+            if tabs.get(key) != target:
+                tabs[key] = target
                 pending = registry.with_suffix(".tmp")
                 pending.write_text(json.dumps(tabs) + "\n")
                 pending.replace(registry)
             return target
 
-        remembered = tabs.get(uid, {}).get("window_id")
+        remembered = {tabs[entry]["window_id"] for entry in (key, parent, uid) if entry in tabs}
         sessions = json.loads(command("rex", "ls", "--json"))["sessions"]
         for target in [session, *(item["session_id"] for item in sessions if item["session_id"] != session)]:
             windows = json.loads(command("rex", "window", "ls", "-s", target, "--json"))
             for window in windows["windows"]:
                 window_id = window["window_id"]
                 short_label = legacy_labels.get(window["label"])
-                if window_id != remembered and short_label is None:
+                if window_id not in remembered and short_label is None:
                     continue
                 process = json.loads(command(
                     "rex", "block", "call", "-s", target, "-b", window["focused_block_id"], "process"
