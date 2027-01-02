@@ -1,7 +1,27 @@
+import plistlib
 from dataclasses import dataclass
+from pathlib import Path
 
 from dotgen.environment import Environment
-from dotgen.fragment import Fragment
+from dotgen.fragment import ConfigFile, Fragment
+from dotgen.types import OS
+
+_REFRESH_SETUP = """install_config "$DIR/config/repo-refresh/command" "$HOME/.local/bin/repo-refresh" || exit $?
+chmod 755 "$HOME/.local/bin/repo-refresh" || exit $?
+if [ ! -e "$HOME/.config/repo-refresh" ]; then
+  install_config "$DIR/config/repo-refresh/repos" "$HOME/.config/repo-refresh" || exit $?
+fi
+label=local.repo-refresh
+plist="$HOME/Library/LaunchAgents/$label.plist"
+install_config "$DIR/config/repo-refresh/agent.plist" "$plist" || exit $?
+domain="gui/$(id -u)"
+if launchctl print "$domain" >/dev/null 2>&1; then
+  if launchctl print "$domain/$label" >/dev/null 2>&1; then
+    launchctl bootout "$domain/$label" || exit $?
+  fi
+  launchctl bootstrap "$domain" "$plist" || exit $?
+fi
+"""
 
 
 @dataclass(frozen=True)
@@ -12,7 +32,7 @@ class AgentIntegrations:
         return True
 
     def render(self, env: Environment) -> Fragment:
-        return Fragment(
+        base = Fragment(
             setup="""PATH="$HOME/.local/bin:$(printenv PATH)"
 uv tool install --upgrade kwt || exit $?
 kwt config set worktree.basedir "$HOME/repos/.worktrees" || exit $?
@@ -28,4 +48,30 @@ else
   log "Skipping Rex agent integrations (rex is not installed)"
 fi
 """,
+        )
+
+        if env.os != OS.MACOS:
+            return base
+        agent = {
+            "Label": "local.repo-refresh",
+            "ProgramArguments": ["/bin/bash", "-c", 'exec "$HOME/.local/bin/repo-refresh" > "$HOME/Library/Logs/repo-refresh.log" 2>&1'],
+            "EnvironmentVariables": {"PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"},
+            "RunAtLoad": True,
+            "StartInterval": 300,
+        }
+        return base.merge(
+            Fragment(
+                setup=_REFRESH_SETUP,
+                configs=(
+                    ConfigFile(dest="repo-refresh/command", content=(Path(__file__).parents[1] / "resources/repo-refresh").read_text()),
+                    ConfigFile(
+                        dest="repo-refresh/repos",
+                        content="""# One checkout per line, absolute or relative to home
+repos/deploy-production
+repos/deploy-non-prod
+""",
+                    ),
+                    ConfigFile(dest="repo-refresh/agent.plist", content=plistlib.dumps(agent).decode()),
+                ),
+            )
         )

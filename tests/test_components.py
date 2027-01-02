@@ -1340,3 +1340,38 @@ def test_fragment_merge_concatenates_vendors() -> None:
     assert Fragment(vendors=(a,)).merge(Fragment()).vendors == (a,)
     assert Fragment().merge(Fragment(vendors=(b,))).vendors == (b,)
     assert Fragment(vendors=(a,)).merge(Fragment(vendors=(b,))).vendors == (a, b)
+
+
+@pytest.mark.parametrize("state", ["dirty", "other-branch", "diverged", "linked"])
+def test_repo_refresh_skips_unsafe_checkout_and_updates_next(tmp_path: Path, state: str) -> None:
+    env = {**os.environ, "HOME": str(tmp_path), "GIT_CONFIG_NOSYSTEM": "1"}
+
+    def git(repo: Path, *args: str) -> str:
+        return subprocess.check_output(["git", "-c", "user.name=Test", "-c", "user.email=test@example.org", *args], cwd=repo, env=env, text=True).strip()
+
+    origin = tmp_path / "origin"
+    origin.mkdir()
+    git(origin, "init", "-b", "main")
+    git(origin, "commit", "--allow-empty", "-m", "initial")
+    for name in ("first", "second checkout"):
+        git(tmp_path, "clone", str(origin), name)
+    first = tmp_path / "first"
+    if state == "dirty":
+        (first / "untracked").write_text("local")
+    elif state == "other-branch":
+        git(first, "switch", "-c", "feature")
+    elif state == "diverged":
+        git(first, "commit", "--allow-empty", "-m", "local")
+    else:
+        git(first, "switch", "-c", "feature")
+        git(first, "worktree", "add", "../linked", "main")
+        first = tmp_path / "linked"
+    before = git(first, "rev-parse", "HEAD")
+    git(origin, "commit", "--allow-empty", "-m", "update")
+    (tmp_path / ".config").mkdir()
+    (tmp_path / ".config/repo-refresh").write_text(f"# checkouts\n{first}\nsecond checkout")
+    command = Path(__file__).parents[1] / "src/dotgen/resources/repo-refresh"
+    result = subprocess.run(["/bin/bash", command], env=env, check=False)
+    assert result.returncode == 1
+    assert git(first, "rev-parse", "HEAD") == before
+    assert git(tmp_path / "second checkout", "rev-parse", "HEAD") == git(origin, "rev-parse", "HEAD")

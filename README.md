@@ -346,6 +346,12 @@ The Codex component installs Serena from upstream `main` with Python 3.13, deplo
 
 Each checkout selects its own language servers in `.serena/project.yml` or `.serena/project.local.yml`. For Limrun, include `go`, `python`, and `typescript` in `language_servers`. These files stay local to the checkout.
 
+### Automatic checkout refresh on macOS
+
+Edit `~/.config/repo-refresh` to list primary checkouts, one absolute or home-relative path per line. Lines starting with `#` are comments. Setup seeds the list with `repos/deploy-production` and `repos/deploy-non-prod` and preserves later edits.
+
+The `local.repo-refresh` LaunchAgent runs at login and every five minutes. It fast-forwards clean primary checkouts on `main` to `origin/main`. It skips linked worktrees, other branches, local changes and unpublished commits. Run `repo-refresh` manually or see `~/Library/Logs/repo-refresh.log` for the latest scheduled run. A skipped or failed checkout gives a nonzero exit status while other checkouts continue.
+
 ### Kenn-managed agent integrations
 
 Full profiles configure Kenn and Rex after installing the coding agents. Each integration runs only when its CLI is on the setup script's PATH. Install the Kenn apps and Rex separately, then rerun setup to connect them.

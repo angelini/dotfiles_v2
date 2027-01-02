@@ -492,6 +492,22 @@ if (
   else
     log "Skipping Rex agent integrations (rex is not installed)"
   fi
+
+  install_config "$DIR/config/repo-refresh/command" "$HOME/.local/bin/repo-refresh" || exit $?
+  chmod 755 "$HOME/.local/bin/repo-refresh" || exit $?
+  if [ ! -e "$HOME/.config/repo-refresh" ]; then
+    install_config "$DIR/config/repo-refresh/repos" "$HOME/.config/repo-refresh" || exit $?
+  fi
+  label=local.repo-refresh
+  plist="$HOME/Library/LaunchAgents/$label.plist"
+  install_config "$DIR/config/repo-refresh/agent.plist" "$plist" || exit $?
+  domain="gui/$(id -u)"
+  if launchctl print "$domain" >/dev/null 2>&1; then
+    if launchctl print "$domain/$label" >/dev/null 2>&1; then
+      launchctl bootout "$domain/$label" || exit $?
+    fi
+    launchctl bootstrap "$domain" "$plist" || exit $?
+  fi
 ); then
   component_end "agent_integrations" 0
 else

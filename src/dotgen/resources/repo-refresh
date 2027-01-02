@@ -1,0 +1,38 @@
+#!/bin/bash
+set -u
+export GIT_TERMINAL_PROMPT=0 GH_PROMPT_DISABLED=1 GIT_SSH_COMMAND="ssh -o BatchMode=yes"
+
+refresh_checkout() (
+    cd "$1" || exit 1
+    if [[ ! -d .git ]]; then
+        echo "Skipping: not a primary checkout"
+        exit 1
+    fi
+    git fetch --quiet --no-tags origin refs/heads/main:refs/remotes/origin/main || exit 1
+    if [[ $(git symbolic-ref -q HEAD) != refs/heads/main ]]; then
+        echo "Skipping: not on main"
+        exit 1
+    fi
+    changes=$(git status --porcelain --untracked-files=normal) || exit 1
+    if [[ -n $changes ]]; then
+        echo "Skipping: local changes"
+        exit 1
+    fi
+    if ! git merge-base --is-ancestor HEAD refs/remotes/origin/main; then
+        echo "Skipping: local commits on main"
+        exit 1
+    fi
+    git merge --no-stat --ff-only --no-overwrite-ignore --no-autostash refs/remotes/origin/main
+)
+
+result=0
+while IFS= read -r repo || [[ -n $repo ]]; do
+    case "$repo" in
+        ''|'#'*) continue ;;
+        /*) ;;
+        *) repo="$HOME/$repo" ;;
+    esac
+    echo "$repo"
+    refresh_checkout "$repo" </dev/null || result=1
+done < "$HOME/.config/repo-refresh" || exit 1
+exit "$result"
