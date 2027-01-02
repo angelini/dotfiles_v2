@@ -1,5 +1,8 @@
 #!/bin/bash
 set -u
+if [[ ${1:-} == --log ]]; then
+    exec > "$HOME/Library/Logs/repo-refresh.log" 2>&1 || exit 1
+fi
 export GIT_TERMINAL_PROMPT=0 GH_PROMPT_DISABLED=1 GIT_SSH_COMMAND="ssh -o BatchMode=yes"
 
 refresh_checkout() (

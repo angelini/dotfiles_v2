@@ -500,7 +500,8 @@ if (
   fi
   label=local.repo-refresh
   plist="$HOME/Library/LaunchAgents/$label.plist"
-  install_config "$DIR/config/repo-refresh/agent.plist" "$plist" || exit $?
+  ensure_dir "$HOME/Library/LaunchAgents" || exit $?
+  plutil -insert Program -string "$HOME/.local/bin/repo-refresh" -o "$plist" "$DIR/config/repo-refresh/agent.plist" || exit $?
   domain="gui/$(id -u)"
   if launchctl print "$domain" >/dev/null 2>&1; then
     if launchctl print "$domain/$label" >/dev/null 2>&1; then

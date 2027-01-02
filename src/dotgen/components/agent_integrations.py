@@ -13,7 +13,8 @@ if [ ! -e "$HOME/.config/repo-refresh" ]; then
 fi
 label=local.repo-refresh
 plist="$HOME/Library/LaunchAgents/$label.plist"
-install_config "$DIR/config/repo-refresh/agent.plist" "$plist" || exit $?
+ensure_dir "$HOME/Library/LaunchAgents" || exit $?
+plutil -insert Program -string "$HOME/.local/bin/repo-refresh" -o "$plist" "$DIR/config/repo-refresh/agent.plist" || exit $?
 domain="gui/$(id -u)"
 if launchctl print "$domain" >/dev/null 2>&1; then
   if launchctl print "$domain/$label" >/dev/null 2>&1; then
@@ -54,7 +55,7 @@ fi
             return base
         agent = {
             "Label": "local.repo-refresh",
-            "ProgramArguments": ["/bin/bash", "-c", 'exec "$HOME/.local/bin/repo-refresh" > "$HOME/Library/Logs/repo-refresh.log" 2>&1'],
+            "ProgramArguments": ["repo-refresh", "--log"],
             "EnvironmentVariables": {"PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"},
             "RunAtLoad": True,
             "StartInterval": 300,
