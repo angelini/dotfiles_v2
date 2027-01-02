@@ -18,6 +18,44 @@ package-all:
 install env:
     bash dist/{{env}}/setup.sh deploy
 
+# Update both main checkouts and reinstall dotfiles for this host.
+refresh:
+    #!/usr/bin/env bash
+    set -euo pipefail
+
+    kernel=$(uname -s)
+    os=
+    if [ "$kernel" = Linux ] && [ -r /etc/os-release ]; then
+        os=$(ID=; . /etc/os-release && printf '%s\n' "$ID")
+    fi
+    case "$kernel:$os" in
+        Darwin:) os=macos ;;
+        Linux:debian|Linux:cachyos) ;;
+        *) echo "refresh: could not identify a supported host OS" >&2; exit 1 ;;
+    esac
+
+    dotfiles="$PWD"
+    agent_config="${DOTGEN_AGENT_CONFIG_ROOT:-$dotfiles/../agent_config}"
+    for repo in "$dotfiles" "$agent_config"; do
+        if [ ! -d "$repo" ] || [ ! -e "$repo/.git" ]; then
+            echo "refresh: missing Git checkout at $repo" >&2
+            exit 1
+        fi
+        if [ "$(git -C "$repo" symbolic-ref --quiet HEAD)" != refs/heads/main ]; then
+            echo "refresh: $repo must be on main" >&2
+            exit 1
+        fi
+    done
+    if [ ! -f "$HOME/.aliases" ] || ! grep -Fq '/dotgen/private-aliases.sh' "$HOME/.aliases"; then
+        echo "refresh: could not find the dotfiles installation marker in $HOME/.aliases" >&2
+        exit 1
+    fi
+
+    git -C "$dotfiles" pull --ff-only origin main
+    git -C "$agent_config" pull --ff-only origin main
+    just build "$os"
+    just install "$os"
+
 deploy env target:
     just build "{{env}}"
     scp -- "dist/{{env}}.tar.gz" "{{target}}:"
