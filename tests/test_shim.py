@@ -121,7 +121,8 @@ def _run_template(
     mode_arg = f" {requested_mode}" if requested_mode is not None else ""
     call = f"install_config_template {shlex.quote(str(src_path))} {shlex.quote(str(dst_path))} {shlex.quote(vars_list)}{mode_arg}"
     script.write_text(f"{_macos_shim()}\n{'\n'.join(exports)}\n{call}\n")
-    return subprocess.run(["bash", str(script)], capture_output=True, text=True)
+    env = {"HOME": str(tmp_path), "PATH": os_module.environ["PATH"]}
+    return subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True)
 
 
 def _template_artifacts(tmp_path: Path, tmpdir: Path) -> list[Path]:
