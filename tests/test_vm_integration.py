@@ -123,6 +123,8 @@ def test_shared_tooling_installed(vm: tuple[str, VmHandle]) -> None:
     if env_name != "debian-docker":
         cmds.append('test "$(kwt config get worktree.basedir)" = "$HOME/repos/.worktrees"')
         cmds.extend(["command -v uv", "command -v claude", "command -v terraform", "command -v terragrunt"])
+    if env_name == "debian":
+        cmds.append('test -x "$HOME/.local/bin/repo-refresh" && test -f "$HOME/.config/systemd/user/timers.target.wants/repo-refresh.timer"')
     handle.assert_cmd(" && ".join(cmds), login=True)
 
 

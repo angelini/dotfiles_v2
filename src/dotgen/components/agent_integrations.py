@@ -11,7 +11,43 @@ chmod 755 "$HOME/.local/bin/repo-refresh" || exit $?
 if [ ! -e "$HOME/.config/repo-refresh" ]; then
   install_config "$DIR/config/repo-refresh/repos" "$HOME/.config/repo-refresh" || exit $?
 fi
-label=local.repo-refresh
+"""
+
+_SYSTEMD_SETUP = """units="$HOME/.config/systemd/user"
+for unit in repo-refresh.service repo-refresh.timer; do
+  install_config "$DIR/config/repo-refresh/$unit" "$units/$unit" || exit $?
+done
+if systemctl --user show-environment >/dev/null 2>&1; then
+  systemctl --user daemon-reload || exit $?
+  systemctl --user enable --now repo-refresh.timer || exit $?
+else
+  ensure_dir "$units/timers.target.wants" || exit $?
+  ln -sfn ../repo-refresh.timer "$units/timers.target.wants/repo-refresh.timer" || exit $?
+  log "Enabled repo-refresh.timer for the next user session"
+fi
+"""
+
+_SERVICE = """[Unit]
+Description=Fast-forward configured Git checkouts
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/repo-refresh
+"""
+
+_TIMER = """[Unit]
+Description=Refresh Git checkouts every five minutes
+
+[Timer]
+OnActiveSec=1s
+OnUnitActiveSec=5min
+AccuracySec=1s
+
+[Install]
+WantedBy=timers.target
+"""
+
+_LAUNCHD_SETUP = """label=local.repo-refresh
 plist="$HOME/Library/LaunchAgents/$label.plist"
 ensure_dir "$HOME/Library/LaunchAgents" || exit $?
 plutil -insert Program -string "$HOME/.local/bin/repo-refresh" -o "$plist" "$DIR/config/repo-refresh/agent.plist" || exit $?
@@ -51,18 +87,25 @@ fi
 """,
         )
 
-        if env.os != OS.MACOS:
-            return base
-        agent = {
-            "Label": "local.repo-refresh",
-            "ProgramArguments": ["repo-refresh", "--log"],
-            "EnvironmentVariables": {"PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"},
-            "RunAtLoad": True,
-            "StartInterval": 300,
-        }
+        if env.os == OS.MACOS:
+            agent = {
+                "Label": "local.repo-refresh",
+                "ProgramArguments": ["repo-refresh", "--log"],
+                "EnvironmentVariables": {"PATH": "/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"},
+                "RunAtLoad": True,
+                "StartInterval": 300,
+            }
+            setup = _LAUNCHD_SETUP
+            scheduler = (ConfigFile(dest="repo-refresh/agent.plist", content=plistlib.dumps(agent).decode()),)
+        else:
+            setup = _SYSTEMD_SETUP
+            scheduler = (
+                ConfigFile(dest="repo-refresh/repo-refresh.service", content=_SERVICE),
+                ConfigFile(dest="repo-refresh/repo-refresh.timer", content=_TIMER),
+            )
         return base.merge(
             Fragment(
-                setup=_REFRESH_SETUP,
+                setup=_REFRESH_SETUP + setup,
                 configs=(
                     ConfigFile(dest="repo-refresh/command", content=(Path(__file__).parents[1] / "resources/repo-refresh").read_text()),
                     ConfigFile(
@@ -72,7 +115,7 @@ repos/deploy-production
 repos/deploy-non-prod
 """,
                     ),
-                    ConfigFile(dest="repo-refresh/agent.plist", content=plistlib.dumps(agent).decode()),
+                    *scheduler,
                 ),
             )
         )

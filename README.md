@@ -346,11 +346,14 @@ The Codex component installs Serena from upstream `main` with Python 3.13, deplo
 
 Each checkout selects its own language servers in `.serena/project.yml` or `.serena/project.local.yml`. For Limrun, include `go`, `python`, and `typescript` in `language_servers`. These files stay local to the checkout.
 
-### Automatic checkout refresh on macOS
+### Automatic checkout refresh
 
 Edit `~/.config/repo-refresh` to list primary checkouts, one absolute or home-relative path per line. Lines starting with `#` are comments. Setup seeds the list with `repos/deploy-production` and `repos/deploy-non-prod` and preserves later edits.
 
-The `local.repo-refresh` LaunchAgent runs at login and every five minutes. It fast-forwards clean primary checkouts on `main` to `origin/main`. It skips linked worktrees, other branches, local changes and unpublished commits. Run `repo-refresh` manually or see `~/Library/Logs/repo-refresh.log` for the latest scheduled run. A skipped or failed checkout gives a nonzero exit status while other checkouts continue.
+Run `repo-refresh` manually or let the scheduler run it every five minutes during your user session. It fast-forwards clean primary checkouts on `main` to `origin/main`. It skips linked worktrees, other branches, local changes and unpublished commits. A skipped or failed checkout gives a nonzero exit status while other checkouts continue.
+
+- macOS uses the `local.repo-refresh` LaunchAgent. See `~/Library/Logs/repo-refresh.log` for the latest scheduled run.
+- Debian and CachyOS use a systemd user timer. Check `systemctl --user status repo-refresh.timer` and `journalctl --user -u repo-refresh.service`. Setup enables the timer for the next login if the user manager is unavailable. The Debian Docker profile skips this job.
 
 ### Kenn-managed agent integrations
 

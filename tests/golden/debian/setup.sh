@@ -641,6 +641,24 @@ if (
   else
     log "Skipping Rex agent integrations (rex is not installed)"
   fi
+
+  install_config "$DIR/config/repo-refresh/command" "$HOME/.local/bin/repo-refresh" || exit $?
+  chmod 755 "$HOME/.local/bin/repo-refresh" || exit $?
+  if [ ! -e "$HOME/.config/repo-refresh" ]; then
+    install_config "$DIR/config/repo-refresh/repos" "$HOME/.config/repo-refresh" || exit $?
+  fi
+  units="$HOME/.config/systemd/user"
+  for unit in repo-refresh.service repo-refresh.timer; do
+    install_config "$DIR/config/repo-refresh/$unit" "$units/$unit" || exit $?
+  done
+  if systemctl --user show-environment >/dev/null 2>&1; then
+    systemctl --user daemon-reload || exit $?
+    systemctl --user enable --now repo-refresh.timer || exit $?
+  else
+    ensure_dir "$units/timers.target.wants" || exit $?
+    ln -sfn ../repo-refresh.timer "$units/timers.target.wants/repo-refresh.timer" || exit $?
+    log "Enabled repo-refresh.timer for the next user session"
+  fi
 ); then
   component_end "agent_integrations" 0
 else
